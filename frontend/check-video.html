@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Check a Video — Park Prahari</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="demo-ribbon">
+    <span class="dot"></span>
+    <span data-i18n="demo_badge">Demo prototype · mock data</span>
+    <span class="ribbon-sep">•</span>
+    <span id="header-date-bs">AD / BS date loading...</span>
+  </div>
+  <div class="dhaka-strip" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="nav-wrap">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <span class="brand-text">
+          <strong>Park Prahari</strong>
+          <small>पार्क प्रहरी</small>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="check-video.html" class="active" data-i18n="nav_check_video">Check a Video</a>
+        <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
+      </nav>
+      <div class="nav-right">
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
+          <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <span class="eyebrow-tag">7-Step AI Pipeline · Video → Alert</span>
+        <h1 data-i18n="cv_title">Check a Video</h1>
+        <p data-i18n="cv_sub">Upload a clip or pick the sample video to watch the full 7-step Park Prahari pipeline run live.</p>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+    </div>
+
+    <!-- Upload + Zone settings -->
+    <section class="card cv-setup-grid" style="margin-bottom:22px;">
+      <div>
+        <div class="card-title"><span>1. Upload or pick a video</span><span class="badge badge-info">2–5 fps fast scan</span></div>
+        <label class="upload-drop" id="upload-drop">
+          <input type="file" id="video-file-input" accept="video/mp4,video/quicktime,video/x-msvideo,video/webm,.mkv" hidden />
+          <div class="upload-icon">🎬</div>
+          <strong id="upload-label">Click or drop a street video (.mp4, .mov, .webm)</strong>
+          <span>Works with any phone clip or CCTV recording · Same detector works on live cameras later</span>
+        </label>
+
+        <div id="sample-picker-wrap" style="margin-top:12px;">
+          <label class="field">
+            Or pick a sample video from <code>data/videos/</code>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="sample-video-select" style="flex:1; min-width:180px;"></select>
+              <button type="button" class="btn btn-secondary btn-sm" id="load-sample-btn">Load sample</button>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <div class="card-title"><span>2. Zone &amp; sampling settings</span></div>
+        <div class="form-grid">
+          <label class="field">
+            Location (Kathmandu zone)
+            <select id="cv-zone-select"></select>
+          </label>
+          <label class="field">
+            Zone mode
+            <select id="cv-zone-type">
+              <option value="no_parking">No-Parking (नो-पार्किङ)</option>
+              <option value="footpath">Footpath Blocked (पैदल मार्ग अवरुद्ध)</option>
+            </select>
+          </label>
+          <label class="field">
+            Sample rate (frames/sec)
+            <select id="cv-sample-fps">
+              <option value="2">2 fps (fastest)</option>
+              <option value="3" selected>3 fps (balanced)</option>
+              <option value="4">4 fps (detailed)</option>
+              <option value="5">5 fps (max)</option>
+            </select>
+          </label>
+          <label class="field">
+            Min time in zone (sec)
+            <input type="number" id="cv-min-seconds" value="2" min="0" max="60" step="1" />
+          </label>
+        </div>
+        <button type="button" class="btn btn-primary" id="run-analysis-btn" style="width:100%;" disabled>
+          Run 7-Step Pipeline
+        </button>
+        <p style="margin:8px 0 0; font-size:0.78rem; color:var(--ink-muted);" id="cv-status-note">
+          Upload a video first to preview frame 1 and optionally adjust the zone polygon.
+        </p>
+      </div>
+    </section>
+
+    <!-- Optional interactive zone polygon editor on frame 0 -->
+    <section class="card" id="zone-editor-card" style="display:none; margin-bottom:22px;">
+      <div class="card-title">
+        <span>Optional: Click on frame 1 to adjust the zone polygon</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="poly-undo-btn">Undo point</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="poly-reset-btn">Use default zone</button>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="zone-canvas"></canvas>
+      </div>
+      <p style="margin:8px 0 0; font-size:0.8rem; color:var(--ink-muted);" id="video-meta-line"></p>
+    </section>
+
+    <!-- Animated 7-step Pipeline -->
+    <section class="pipeline-list" id="pipeline-steps">
+      <!-- Step 1 -->
+      <div class="pipeline-step" data-step="1">
+        <div class="step-badge">1</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Video uploaded</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s1-desc">Upload a street clip or select a sample video from <code>data/videos/</code>.</p>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="pipeline-step" data-step="2">
+        <div class="step-badge">2</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>YOLO detects vehicles</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s2-desc">Pretrained YOLOv8n samples 2–5 frames/sec and highlights bikes, scooters, cars, buses &amp; trucks.</p>
+          <div class="step-media" id="s2-media" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="pipeline-step" data-step="3">
+        <div class="step-badge">3</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Vehicle inside no-parking / footpath zone</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s3-desc">Checks how many seconds each vehicle stays inside the selected polygon.</p>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="pipeline-step" data-step="4">
+        <div class="step-badge">4</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>EasyOCR reads the number plate</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s4-desc">Crops the lower plate region. If OCR is unsure or not found, type a Nepali or Latin plate below.</p>
+          <div id="s4-interactive" style="display:none; margin-top:12px;">
+            <div class="ocr-row">
+              <div id="s4-crop-wrap"></div>
+              <div style="flex:1; min-width:230px;">
+                <label class="field">
+                  Number plate (supports <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>)
+                  <input type="text" id="manual-plate-input" placeholder="e.g. Ba 1 Pa 2345 or बा १ प २३४५" />
+                </label>
+                <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="lookup-plate-btn">Look up owner &amp; continue</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="fill-demo-plate-btn">Use demo bike plate</button>
+                </div>
+                <p id="s4-hint" style="margin:6px 0 0; font-size:0.78rem; color:var(--ink-muted);"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 5 -->
+      <div class="pipeline-step" data-step="5">
+        <div class="step-badge">5</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Owner found in mock database</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <div id="s5-body"><p class="step-desc">Normalized lookup matches Devanagari and Latin embossed plates.</p></div>
+        </div>
+      </div>
+
+      <!-- Step 6 -->
+      <div class="pipeline-step" data-step="6">
+        <div class="step-badge">6</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Warning sent on Telegram / SMS preview</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <div id="s6-body"><p class="step-desc">Sends a real Telegram message if configured; otherwise renders a clean bilingual SMS preview card.</p></div>
+        </div>
+      </div>
+
+      <!-- Step 7 -->
+      <div class="pipeline-step" data-step="7">
+        <div class="step-badge">7</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Nearest free parking options &amp; officer review</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <div id="s7-body"><p class="step-desc">Shows open Kathmandu parking spots ranked by distance and saves the violation with photo proof.</p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+  </footer>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/check-video.js"></script>
+</body>
+</html>

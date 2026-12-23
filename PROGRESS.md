@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Build the Check a Video page and reusable 7-step video analysis pipeline
+Redesign website with Nepal-inspired palette, Dhaka accent, logo placeholder, and updated pages
 
 ## Checklist
 
@@ -59,7 +59,7 @@ Build the Check a Video page and reusable 7-step video analysis pipeline
 - [x] **Removed `ambulance_lane` everywhere** — only `no_parking` and `footpath` zones remain across DB, seed, backend, detection, frontend, and docs.
 - [x] **Nepal context** — Devanagari/Latin plate normalization, bike/scooter icons, NPR placeholder fine, AD/BS dates, EN/नेपाली UI & warning toggle
 - [x] **Kathmandu parking & heatmap** — updated demo parking spots (Thamel, New Road, Durbar Marg, Putalisadak, New Baneshwor, Lagankhel, Sundhara) and heatmap zones (Ason, New Road, Thamel, Putalisadak, Baneshwor, Lagankhel)
-- [ ] **Check a Video page** — upload/select video, 7-step animated pipeline, sampled YOLO frames, OCR crop + manual fallback, Telegram/SMS preview, optional polygon adjustment
+- [x] **Check a Video page** — upload/select video, 7-step animated pipeline, sampled YOLO frames, OCR crop + manual fallback, Telegram/SMS preview, optional polygon adjustment
 - [ ] **Nepal-inspired UI redesign + logo placeholder** — Himalayan blue, deep crimson, warm cream, gold accents, `frontend/assets/logo.png`
 - [ ] **Final README, tests, and push to `origin main`**
 

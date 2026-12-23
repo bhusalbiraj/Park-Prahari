@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend.db import PROJECT_ROOT, get_connection, init_db
-from backend.routes import owners, parking, reports, violations, zones
+from backend.routes import owners, parking, reports, video, violations, zones
 from data.seed import seed_database
 
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
@@ -64,6 +64,7 @@ app.include_router(zones.router)
 app.include_router(owners.router)
 app.include_router(parking.router)
 app.include_router(violations.router)
+app.include_router(video.router)
 app.include_router(reports.router)
 
 # Serve saved violation snapshots and the plain HTML/CSS/JS frontend
