@@ -732,6 +732,19 @@ th {
   background: var(--surface);
 }
 
+@media print {
+  .mock-banner, .site-header, .site-footer, .btn, .toast {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  .card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}
+
 @media (max-width: 900px) {
   .dashboard-layout {
     grid-template-columns: 1fr;
