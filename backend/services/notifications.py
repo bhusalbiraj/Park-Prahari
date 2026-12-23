@@ -21,12 +21,12 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 ZONE_LABELS_EN = {
     "no_parking": "no-parking zone",
-    "footpath": "footpath (footpath blocked)",
+    "footpath": "footpath blocked",
 }
 
 ZONE_LABELS_NE = {
     "no_parking": "नो-पार्किङ क्षेत्र",
-    "footpath": "फुटपाथ (पैदल मार्ग अवरुद्ध)",
+    "footpath": "पैदल मार्ग अवरुद्ध",
 }
 
 

@@ -44,23 +44,26 @@ MOCK_OWNERS = [
     ("Ba 21 Pa 9900", "बा २१ प ९९००", "Kavita Sharma (Demo)", "+977-9800000110", "bike"),
 ]
 
-# Initial demo parking spots in Kathmandu (expanded in next step)
+# Demo parking spots in Kathmandu & Lalitpur (approximate coordinates, clearly demo)
 # Tuple: (code, name, address, lat, lng, capacity, free_spots, is_free, fee_note)
 MOCK_PARKING_SPOTS = [
-    ("P1", "Thamel Demo Parking", "Thamel, Kathmandu", 27.7154, 85.3123, 80, 24, 1, "NPR 25/hr (demo)"),
-    ("P2", "New Road Demo Parking", "New Road, Kathmandu", 27.7041, 85.3131, 100, 18, 1, "NPR 20/hr (demo)"),
-    ("P3", "Durbar Marg Demo Parking", "Durbar Marg, Kathmandu", 27.7118, 85.3166, 60, 0, 0, "NPR 30/hr (demo)"),
-    ("P4", "Putalisadak Demo Parking", "Putalisadak, Kathmandu", 27.7050, 85.3205, 50, 14, 1, "NPR 20/hr (demo)"),
-    ("P5", "New Baneshwor Demo Parking", "New Baneshwor, Kathmandu", 27.6915, 85.3420, 75, 29, 1, "NPR 20/hr (demo)"),
+    ("P1", "Thamel Parking (Demo)", "Thamel, Kathmandu", 27.7154, 85.3123, 80, 24, 1, "NPR 25/hr (demo)"),
+    ("P2", "New Road Parking (Demo)", "New Road, Kathmandu", 27.7041, 85.3131, 100, 18, 1, "NPR 20/hr (demo)"),
+    ("P3", "Durbar Marg Parking (Demo)", "Durbar Marg, Kathmandu", 27.7118, 85.3166, 60, 0, 0, "NPR 30/hr (demo)"),
+    ("P4", "Putalisadak Parking (Demo)", "Putalisadak, Kathmandu", 27.7050, 85.3205, 50, 14, 1, "NPR 20/hr (demo)"),
+    ("P5", "New Baneshwor Parking (Demo)", "New Baneshwor, Kathmandu", 27.6915, 85.3420, 75, 29, 1, "NPR 20/hr (demo)"),
+    ("P6", "Lagankhel Parking (Demo)", "Lagankhel, Lalitpur", 27.6675, 85.3210, 60, 16, 1, "NPR 15/hr (demo)"),
+    ("P7", "Sundhara / Dharahara Lot (Demo)", "Sundhara, Kathmandu", 27.7009, 85.3119, 120, 42, 1, "NPR 20/hr (demo)"),
 ]
 
-# Initial demo no-parking & footpath zones (only two zone types)
+# 6 demo no-parking & footpath hotspot locations across Kathmandu Valley
 MOCK_ZONES = [
-    ("Z1", "New Road Gate Curb", "New Road, Kathmandu", "no_parking", 10, 27.7032, 85.3116),
+    ("Z1", "New Road Gate Curb", "New Road, Kathmandu", "no_parking", 10, 27.7036, 85.3124),
     ("Z2", "Thamel Main Road Curb", "Thamel, Kathmandu", "no_parking", 10, 27.7151, 85.3118),
     ("Z3", "Putalisadak Chowk Footpath", "Putalisadak, Kathmandu", "footpath", 10, 27.7045, 85.3212),
     ("Z4", "Ason Market Footpath", "Ason, Kathmandu", "footpath", 10, 27.7076, 85.3124),
-    ("Z5", "New Baneshwor Curb", "Baneshwor, Kathmandu", "no_parking", 10, 27.6908, 85.3414),
+    ("Z5", "New Baneshwor Crossing", "Baneshwor, Kathmandu", "no_parking", 10, 27.6908, 85.3414),
+    ("Z6", "Lagankhel Buspark Footpath", "Lagankhel, Lalitpur", "footpath", 10, 27.6669, 85.3221),
 ]
 
 
@@ -141,6 +144,8 @@ def seed_database(reset: bool = False) -> None:
                 ("Ba 4 Pa 6678", "Z2", "P1", 110, "approved", 44, "Repeated stop in Thamel no-parking zone (demo)"),
                 ("Ba 15 Cha 7790", "Z1", "P2", 180, "approved", 26, "Stayed past grace timer (demo)"),
                 ("Ba 74 Pa 8814", "Z4", "P2", 390, "approved", 18, "Scooter blocking footpath (demo)"),
+                ("Ba 1 Pa 2345", "Z6", "P6", 130, "approved", 40, "Bike parked on Lagankhel footpath (demo)"),
+                ("Ba 92 Pa 6712", "Z6", "P6", 130, "approved", 22, "Footpath blocked near Lagankhel buspark (demo)"),
                 ("Ba 21 Pa 9900", "Z5", "P5", 105, "cancelled", 14, "Moved within warning timer — auto-cancelled (demo)"),
                 ("Ba 4 Pa 6678", "Z1", "P2", 180, "rejected", 9, "Officer rejected: brief drop-off (demo)"),
                 ("Ba 1 Pa 2345", "Z1", "P2", 180, "pending", 0.6, "Sample pending bike alert (demo)"),
