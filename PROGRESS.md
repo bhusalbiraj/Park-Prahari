@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 5: Detection (YOLO on video, zone polygons, drawing zones, timer)
+Step 6: OCR plate reading with manual fallback, save violation photos
 
 ## Checklist
 
@@ -24,7 +24,10 @@ Step 5: Detection (YOLO on video, zone polygons, drawing zones, timer)
   - [x] Added Haversine nearest-free spot helper and repeat offender counter in `backend/services/parking.py`
   - [x] Added `GET /api/parking/nearest` endpoint
   - [x] Attached suggested spot, distance, and repeat offender count to violations and owner lookups
-- [ ] **5. Detection: YOLO on video, zone polygons, drawing zones, timer**
+- [x] **5. Detection: YOLO on video, zone polygons, drawing zones, timer**
+  - [x] Added normalized zone config `data/zones_config.json` (no_parking, ambulance_lane, footpath)
+  - [x] Added `detection/zones.py` with polygon tests, overlay drawing, interactive `--draw` CLI, and `ZoneTimerManager`
+  - [x] Added `detection/detector.py` wrapping pretrained Ultralytics YOLO with vehicle tracking
 - [ ] **6. OCR plate reading with manual fallback, save violation photos**
 - [ ] **7. Connect detection to backend (event + auto-cancel)**
 - [ ] **8. Telegram warning (Nepali + English) and SMS preview fallback**
