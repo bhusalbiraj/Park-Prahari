@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hotspot Heatmap — Park Prahari</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+</head>
+<body>
+  <div class="mock-banner">
+    <strong>Prototype - mock data</strong> · Kathmandu coordinates and violation counts shown here are simulated for planning demos.
+  </div>
+
+  <header class="site-header">
+    <div class="nav-wrap">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">PP</span>
+        <span>Park Prahari</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="officer.html">Officer Dashboard</a>
+        <a href="heatmap.html" class="active">Heatmap</a>
+        <a href="report.html">Weekly Report</a>
+      </nav>
+      <span class="mock-pill">Prototype - mock data</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <h1>Kathmandu Violation Heatmap</h1>
+        <p>Live density of pending and approved violations alongside legal parking spots (auto-updates when officers approve).</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" id="heatmap-refresh-btn">Refresh map</button>
+        <a class="btn btn-primary btn-sm" href="report.html">View Weekly Report</a>
+      </div>
+    </div>
+
+    <div class="card" style="padding:14px; margin-bottom:20px;">
+      <div id="map"></div>
+      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; font-size:0.82rem; color:var(--ink-soft);">
+        <span><strong>Legend:</strong></span>
+        <span>● <span style="color:#c62828; font-weight:700;">Red</span> Ambulance Lane</span>
+        <span>● <span style="color:#d98218; font-weight:700;">Amber</span> No-Parking</span>
+        <span>● <span style="color:#6d3fa0; font-weight:700;">Purple</span> Footpath Mode</span>
+        <span>● <span style="color:#1f7a5a; font-weight:700;">Green P</span> Free Parking</span>
+        <span>● <span style="color:#b44027; font-weight:700;">Brick P</span> Full Parking</span>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-title">
+        <span>Zone Hotspot Ranking</span>
+        <span class="mock-pill">Approved + Pending</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Zone</th>
+              <th>Location</th>
+              <th>Type</th>
+              <th>Approved</th>
+              <th>Pending</th>
+              <th>Auto-Cancelled</th>
+              <th>Heat Weight</th>
+            </tr>
+          </thead>
+          <tbody id="hotspot-table-body">
+            <tr><td colspan="7" style="color:var(--ink-muted);">Loading hotspot data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    Park Prahari · Plan with Data · Prototype - mock data (Nepal E-Governance Hackathon)
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/heatmap.js"></script>
+</body>
+</html>
