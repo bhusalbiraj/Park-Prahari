@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 13: Demo mode, simulate-detection button, README + demo script, final test
+All 13 steps complete! Ready for demo video / Telegram token setup (optional) and hackathon pitch.
 
 ## Checklist
 
@@ -49,7 +49,11 @@ Step 13: Demo mode, simulate-detection button, README + demo script, final test
 - [x] **12. Landing page and design polish**
   - [x] Built `frontend/index.html` with tagline, problem, three goals (Enforce Fairly, Guide Smartly, Plan with Data), enforcement modes, flow strip, and live stats
   - [x] Added print styles and responsive polish in `frontend/css/styles.css`
-- [ ] **13. Demo mode, simulate-detection button, README + demo script, final test**
+- [x] **13. Demo mode, simulate-detection button, README + demo script, final test**
+  - [x] Added `POST /api/violations/simulate` with auto-generated mock JPEG photo proof
+  - [x] Added Demo Mode **Simulate Detection** card (`frontend/js/simulate.js`) on the officer dashboard
+  - [x] Updated `README.md` with setup, Telegram BotFather steps, video mode, and judge demo script
+  - [x] Verified all Python files, all frontend pages, full detect -> warn -> auto-cancel -> flip parking -> ambulance alert -> approve -> heatmap -> report flow
 
 ## Known issues
 - `easyocr` is not installed yet because `pip install easyocr` pulls in `opencv-python-headless` which can clash with your GUI `opencv-python`. Install with `pip install --no-deps easyocr && pip install shapely pyclipper python-bidi scikit-image ninja` if you want live OCR, or keep `DISABLE_OCR=1` / `--manual-plate`.
