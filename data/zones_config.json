@@ -1,0 +1,41 @@
+{
+  "_comment": "Polygon coordinates are normalized (0.0 to 1.0) so they fit any video resolution. Use `python3 detection/zones.py --draw --video <file>` to redraw them on your own clip.",
+  "zones": [
+    {
+      "code": "Z1",
+      "name": "New Road Gate Curb",
+      "zone_type": "no_parking",
+      "warn_seconds": 10,
+      "polygon": [
+        [0.08, 0.56],
+        [0.36, 0.56],
+        [0.38, 0.88],
+        [0.06, 0.88]
+      ]
+    },
+    {
+      "code": "Z2",
+      "name": "Bir Hospital Ambulance Lane",
+      "zone_type": "ambulance_lane",
+      "warn_seconds": 0,
+      "polygon": [
+        [0.40, 0.42],
+        [0.64, 0.42],
+        [0.68, 0.88],
+        [0.38, 0.88]
+      ]
+    },
+    {
+      "code": "Z3",
+      "name": "Putalisadak Chowk Footpath",
+      "zone_type": "footpath",
+      "warn_seconds": 10,
+      "polygon": [
+        [0.70, 0.52],
+        [0.95, 0.52],
+        [0.96, 0.90],
+        [0.69, 0.90]
+      ]
+    }
+  ]
+}
