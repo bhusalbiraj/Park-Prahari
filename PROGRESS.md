@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 8: Telegram warning (Nepali + English) and SMS preview fallback
+Step 9: Officer dashboard
 
 ## Checklist
 
@@ -34,7 +34,10 @@ Step 8: Telegram warning (Nepali + English) and SMS preview fallback
 - [x] **7. Connect detection to backend (event + auto-cancel)**
   - [x] Added `detection/run_camera.py` connecting YOLO + zone timer + OCR + backend API
   - [x] Added `--simulate`, `--leave-early`, and `--instant` CLI options and tested end-to-end against uvicorn
-- [ ] **8. Telegram warning (Nepali + English) and SMS preview fallback**
+- [x] **8. Telegram warning (Nepali + English) and SMS preview fallback**
+  - [x] Added `backend/services/notifications.py` with bilingual Nepali + English warnings and Telegram Bot API sender
+  - [x] Added `/api/owners/telegram/status` and `/api/owners/telegram/recent-chats` helpers
+  - [x] Saved SMS preview fallback on every violation and tested graceful fallback without token
 - [ ] **9. Officer dashboard**
 - [ ] **10. Parking panel and demo flip button**
 - [ ] **11. Heatmap and weekly report page**
