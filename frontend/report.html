@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weekly Municipality Report — Park Prahari</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="mock-banner">
+    <strong>Prototype - mock data</strong> · Weekly planning report generated from simulated Kathmandu enforcement data.
+  </div>
+
+  <header class="site-header">
+    <div class="nav-wrap">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">PP</span>
+        <span>Park Prahari</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="officer.html">Officer Dashboard</a>
+        <a href="heatmap.html">Heatmap</a>
+        <a href="report.html" class="active">Weekly Report</a>
+      </nav>
+      <span class="mock-pill">Prototype - mock data</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <h1>Weekly Hotspot Report</h1>
+        <p id="report-meta">7-day municipality planning snapshot (Kathmandu mock data)</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a class="btn btn-secondary btn-sm" href="heatmap.html">Open Heatmap</a>
+        <button class="btn btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
+      </div>
+    </div>
+
+    <section class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Detections</div><div class="stat-value" id="r-total">—</div></div>
+      <div class="stat-card"><div class="stat-label">Approved</div><div class="stat-value" id="r-approved">—</div></div>
+      <div class="stat-card"><div class="stat-label">Auto-Cancelled</div><div class="stat-value" id="r-cancelled">—</div></div>
+      <div class="stat-card"><div class="stat-label">Pending Review</div><div class="stat-value" id="r-pending">—</div></div>
+      <div class="stat-card"><div class="stat-label">Rejected</div><div class="stat-value" id="r-rejected">—</div></div>
+    </section>
+
+    <div class="dashboard-layout">
+      <section class="card">
+        <div class="card-title">
+          <span>Hotspots by Zone (Last 7 Days)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Zone</th>
+                <th>Type</th>
+                <th>Approved</th>
+                <th>Total</th>
+                <th style="min-width:140px;">Intensity</th>
+              </tr>
+            </thead>
+            <tbody id="report-zones-body">
+              <tr><td colspan="5" style="color:var(--ink-muted);">Loading report...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <aside style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card">
+          <div class="card-title"><span>By Zone Type</span></div>
+          <div id="report-types-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Repeat Offenders (Mock)</span></div>
+          <div id="report-repeats-list" style="font-size:0.88rem; color:var(--ink-soft);"></div>
+        </div>
+
+        <div class="card" style="background:var(--brick-soft); border-color:#e9c3b8;">
+          <div class="card-title"><span>Planning Takeaways</span></div>
+          <ul id="report-recommendations" style="margin:0; padding-left:18px; font-size:0.88rem; color:var(--ink-soft); display:flex; flex-direction:column; gap:6px;"></ul>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    Park Prahari · Plan with Data · Prototype - mock data (Nepal E-Governance Hackathon)
+  </footer>
+
+  <script src="js/common.js"></script>
+  <script src="js/report.js"></script>
+</body>
+</html>
