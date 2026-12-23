@@ -1,0 +1,67 @@
+"""Mock vehicle owner endpoints (including saving Telegram chat_id)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from backend.db import get_connection, normalize_plate
+
+router = APIRouter(prefix="/api/owners", tags=["owners"])
+
+
+class OwnerTelegramUpdate(BaseModel):
+    telegram_chat_id: str | None = None
+
+
+@router.get("")
+def list_owners():
+    """List mock owners. Never real citizen records."""
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT o.id, o.plate, o.full_name, o.phone, o.vehicle_type,
+                   o.telegram_chat_id, o.is_mock, o.created_at,
+                   (SELECT COUNT(*) FROM violations v
+                    WHERE v.plate = o.plate AND v.status = 'approved') AS approved_violations
+            FROM owners o
+            ORDER BY o.id
+            """
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@router.get("/lookup")
+def lookup_owner(plate: str):
+    norm = normalize_plate(plate)
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT * FROM owners WHERE plate = ?", (norm,)).fetchone()
+        if not row:
+            return {"found": False, "plate": norm, "owner": None}
+        return {"found": True, "plate": norm, "owner": dict(row)}
+    finally:
+        conn.close()
+
+
+@router.patch("/{owner_id}/telegram")
+def update_owner_telegram(owner_id: int, body: OwnerTelegramUpdate):
+    """Save the Telegram chat_id after the owner presses Start on the demo bot."""
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT id FROM owners WHERE id = ?", (owner_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Owner not found")
+        chat_id = (body.telegram_chat_id or "").strip() or None
+        conn.execute(
+            "UPDATE owners SET telegram_chat_id = ? WHERE id = ?",
+            (chat_id, owner_id),
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM owners WHERE id = ?", (owner_id,)).fetchone()
+        return dict(updated)
+    finally:
+        conn.close()
