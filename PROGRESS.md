@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 12: Landing page and design polish
+Step 13: Demo mode, simulate-detection button, README + demo script, final test
 
 ## Checklist
 
@@ -46,7 +46,9 @@ Step 12: Landing page and design polish
 - [x] **11. Heatmap and weekly report page**
   - [x] Built `frontend/heatmap.html` + `frontend/js/heatmap.js` using Leaflet.js + `leaflet.heat` with zone & parking pins
   - [x] Built `frontend/report.html` + `frontend/js/report.js` with 7-day breakdown, bar charts, repeat offenders, takeaways, and print/PDF support
-- [ ] **12. Landing page and design polish**
+- [x] **12. Landing page and design polish**
+  - [x] Built `frontend/index.html` with tagline, problem, three goals (Enforce Fairly, Guide Smartly, Plan with Data), enforcement modes, flow strip, and live stats
+  - [x] Added print styles and responsive polish in `frontend/css/styles.css`
 - [ ] **13. Demo mode, simulate-detection button, README + demo script, final test**
 
 ## Known issues
