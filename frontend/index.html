@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Park Prahari — Warn first, fine only when it's fair</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="mock-banner">
+    <strong>Prototype - mock data</strong> · Nepal E-Governance Hackathon prototype. All owners, phone numbers, and vehicle records are fake.
+  </div>
+
+  <header class="site-header">
+    <div class="nav-wrap">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">PP</span>
+        <span>Park Prahari</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html" class="active">Home</a>
+        <a href="officer.html">Officer Dashboard</a>
+        <a href="heatmap.html">Heatmap</a>
+        <a href="report.html">Weekly Report</a>
+      </nav>
+      <span class="mock-pill">Prototype - mock data</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-eyebrow">Nepal E-Governance Prototype · Kathmandu</div>
+      <h1>Park Prahari</h1>
+      <div class="tagline">Warn first, fine only when it's fair</div>
+      <p class="lead">
+        AI-powered parking enforcement that detects illegal parking, footpath obstruction,
+        and blocked ambulance lanes — then gives drivers a fair Nepali + English warning
+        pointing to the nearest <strong>free</strong> legal parking lot before escalating
+        to a traffic officer for human review.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="officer.html">Open Officer Dashboard</a>
+        <a class="btn btn-secondary" href="heatmap.html">Explore Hotspot Heatmap</a>
+        <a class="btn btn-secondary" href="report.html">Weekly Municipality Report</a>
+      </div>
+    </section>
+
+    <section class="stats-grid" aria-label="Live prototype summary">
+      <div class="stat-card"><div class="stat-label">Pending Officer Review</div><div class="stat-value" id="h-pending">—</div></div>
+      <div class="stat-card urgent"><div class="stat-label">Ambulance Alerts</div><div class="stat-value" id="h-urgent">—</div></div>
+      <div class="stat-card"><div class="stat-label">Auto-Cancelled (Fair)</div><div class="stat-value" id="h-cancelled">—</div></div>
+      <div class="stat-card"><div class="stat-label">Free Legal Lots</div><div class="stat-value" id="h-free">—</div></div>
+    </section>
+
+    <section class="card" style="margin-bottom:24px;">
+      <div class="card-title"><span>The Problem in Kathmandu</span></div>
+      <p style="margin:0; color:var(--ink-soft); font-size:0.96rem;">
+        Narrow streets, busy market hubs like New Road and Asan, and scarce curbside information
+        push drivers to stop in no-parking zones, on pedestrian footpaths, and even inside hospital
+        ambulance lanes. Purely punitive ticketing frustrates citizens who simply did not know where
+        the nearest open lot was, while manual patrolling leaves chronic hotspots unmeasured.
+      </p>
+    </section>
+
+    <section class="goals-grid">
+      <article class="goal-card">
+        <div class="goal-num">Goal 01</div>
+        <h3>Enforce Fairly</h3>
+        <p>
+          Normal no-parking and footpath detections trigger a configurable countdown (default 10s).
+          If the driver leaves in time, the violation auto-cancels. Only human officers approve or reject.
+        </p>
+      </article>
+      <article class="goal-card">
+        <div class="goal-num">Goal 02</div>
+        <h3>Guide Smartly</h3>
+        <p>
+          Every bilingual (Nepali + English) warning points the driver to the nearest <strong>free</strong>
+          legal parking spot in Kathmandu by distance — not a full lot.
+        </p>
+      </article>
+      <article class="goal-card">
+        <div class="goal-num">Goal 03</div>
+        <h3>Plan with Data</h3>
+        <p>
+          Confirmed violations feed a live Leaflet hotspot heatmap and a 7-day municipality report,
+          showing where to add footpath bollards, signage, or new parking capacity.
+        </p>
+      </article>
+    </section>
+
+    <section class="card" style="margin-bottom:24px;">
+      <div class="card-title"><span>Three Enforcement Modes</span></div>
+      <div class="goals-grid" style="margin-bottom:0;">
+        <div style="background:var(--marigold-soft); border:1px solid #f0d09c; border-radius:var(--radius-sm); padding:14px;">
+          <span class="badge badge-no_parking">No-Parking · 10s Grace</span>
+          <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
+            Standard curbside restriction with warn-first timer and nearest open parking suggestion.
+          </p>
+        </div>
+        <div style="background:var(--plum-soft); border:1px solid #dbc4f3; border-radius:var(--radius-sm); padding:14px;">
+          <span class="badge badge-footpath">Footpath Mode · 10s Grace</span>
+          <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
+            Protects pedestrian walkways in busy hubs like Putalisadak and Asan with dedicated tracking.
+          </p>
+        </div>
+        <div style="background:var(--crimson-soft); border:1px solid #f3b5b5; border-radius:var(--radius-sm); padding:14px;">
+          <span class="badge badge-ambulance_lane">Ambulance Lane · 0s Instant</span>
+          <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
+            Emergency hospital access skips the warning countdown and triggers an immediate top-priority officer alert.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span>How the System Works</span></div>
+      <div class="flow-strip">
+        <div class="flow-step"><strong>1. Detect</strong>Pretrained YOLO tracks vehicles entering a zone polygon.</div>
+        <div class="flow-step"><strong>2. Time</strong>10s grace countdown (or instant 0s for ambulance lanes).</div>
+        <div class="flow-step"><strong>3. Read Plate</strong>EasyOCR reads the plate with manual fallback.</div>
+        <div class="flow-step"><strong>4. Warn</strong>Nepali + English SMS-ready alert (Telegram demo) with nearest free lot.</div>
+        <div class="flow-step"><strong>5. Review</strong>Auto-cancels if moved; otherwise officer approves or rejects.</div>
+        <div class="flow-step"><strong>6. Plan</strong>Hotspot heatmap &amp; weekly municipality report update live.</div>
+      </div>
+      <p style="margin:14px 0 0; font-size:0.82rem; color:var(--ink-muted);">
+        Note: Real vehicle owner lookup would require official government/DoTM authorization and privacy safeguards.
+        This prototype uses mock SQLite records only.
+      </p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    Park Prahari · Warn first, fine only when it's fair · Prototype - mock data (Nepal E-Governance Hackathon)
+  </footer>
+
+  <script src="js/common.js"></script>
+  <script>
+    (async () => {
+      try {
+        const s = await PP.api("/api/stats");
+        document.getElementById("h-pending").textContent = s.pending;
+        document.getElementById("h-urgent").textContent = s.urgent_pending;
+        document.getElementById("h-cancelled").textContent = s.cancelled;
+        document.getElementById("h-free").textContent = `${s.free_parking_spots}/${s.total_parking_spots}`;
+      } catch {}
+    })();
+  </script>
+</body>
+</html>
