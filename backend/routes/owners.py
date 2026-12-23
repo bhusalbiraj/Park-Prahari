@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.db import get_connection, normalize_plate
+from backend.services.parking import get_repeat_offender_count
 
 router = APIRouter(prefix="/api/owners", tags=["owners"])
 
@@ -40,9 +41,20 @@ def lookup_owner(plate: str):
     conn = get_connection()
     try:
         row = conn.execute("SELECT * FROM owners WHERE plate = ?", (norm,)).fetchone()
+        repeat_count = get_repeat_offender_count(conn, norm)
         if not row:
-            return {"found": False, "plate": norm, "owner": None}
-        return {"found": True, "plate": norm, "owner": dict(row)}
+            return {
+                "found": False,
+                "plate": norm,
+                "owner": None,
+                "repeat_count": repeat_count,
+            }
+        return {
+            "found": True,
+            "plate": norm,
+            "owner": dict(row),
+            "repeat_count": repeat_count,
+        }
     finally:
         conn.close()
 

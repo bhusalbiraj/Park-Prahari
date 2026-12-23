@@ -23,7 +23,7 @@ Interactive Swagger docs are also available at `http://127.0.0.1:8000/docs` when
 - `GET /api/parking` — List all 5 Kathmandu parking spots with `is_free` status
 - `PATCH /api/parking/{spot_id}` — Set `{"is_free": true | false}`
 - `POST /api/parking/{spot_id}/toggle` — Flip a spot between free and full (demo button)
-- `GET /api/parking/nearest?lat=..&lng=..` *(added in Step 4)* — Find nearest **free** legal parking spot by Haversine distance
+- `GET /api/parking/nearest?lat=..&lng=..` or `?zone_code=Z1` — Find nearest **free** legal parking spot by Haversine distance, plus `all_ranked`
 
 ## Violations
 - `GET /api/violations?status=pending&zone_type=footpath&limit=100` — List violations (urgent `ambulance_lane` pending items sorted first)

@@ -10,6 +10,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.db import PROJECT_ROOT, get_connection, normalize_plate
+from backend.services.parking import find_nearest_free_spot, get_repeat_offender_count
 
 router = APIRouter(prefix="/api/violations", tags=["violations"])
 NPT = timezone(timedelta(hours=5, minutes=45))
@@ -51,7 +52,9 @@ def fetch_violation_row(conn, violation_id: int) -> dict:
                p.code AS spot_code,
                p.name AS spot_name,
                p.address AS spot_address,
-               p.is_free AS spot_is_free
+               p.is_free AS spot_is_free,
+               (SELECT COUNT(*) FROM violations v2
+                WHERE v2.plate = v.plate AND v2.status = 'approved') AS current_repeat_count
         FROM violations v
         LEFT JOIN owners o ON o.id = v.owner_id
         JOIN zones z ON z.id = v.zone_id
@@ -97,7 +100,9 @@ def list_violations(
                    p.code AS spot_code,
                    p.name AS spot_name,
                    p.address AS spot_address,
-                   p.is_free AS spot_is_free
+                   p.is_free AS spot_is_free,
+                   (SELECT COUNT(*) FROM violations v2
+                    WHERE v2.plate = v.plate AND v2.status = 'approved') AS current_repeat_count
             FROM violations v
             LEFT JOIN owners o ON o.id = v.owner_id
             JOIN zones z ON z.id = v.zone_id
@@ -152,19 +157,32 @@ def create_violation(body: ViolationCreate):
         instant = is_ambulance or body.escalate_immediately or warn_s == 0
         status = "pending" if instant else "warning"
 
+        nearest = find_nearest_free_spot(conn, zone["lat"], zone["lng"])
+        spot_id = nearest["id"] if nearest else None
+        dist_m = nearest["distance_m"] if nearest else None
+        repeat_count = get_repeat_offender_count(conn, plate)
+
         ts = now_iso()
+        if nearest:
+            spot_en = f"Nearest free parking: {nearest['name']} (~{round(dist_m)}m)."
+            spot_ne = f"नजिकको खाली पार्किङ: {nearest['name']} (~{round(dist_m)} मि)."
+        else:
+            spot_en = "No free legal parking spot nearby right now."
+            spot_ne = "अहिले नजिकै खाली पार्किङ उपलब्ध छैन।"
+
         sms_preview = (
-            f"[MOCK SMS] Park Prahari: {plate} detected in {zone['zone_type']} ({zone['name']}). "
-            f"Please move immediately. / कृपया तुरुन्तै सवारी सार्नुहोस्।"
+            f"[MOCK SMS] Park Prahari: {plate} in {zone['zone_type']} ({zone['name']}). "
+            f"{spot_en} / कृपया तुरुन्तै सवारी सार्नुहोस्। {spot_ne}"
         )
 
         cur = conn.execute(
             """
             INSERT INTO violations (
                 track_id, plate, owner_id, zone_id, zone_type, status, warn_seconds,
+                suggested_spot_id, suggested_distance_m,
                 sms_preview, telegram_sent, telegram_status, repeat_count,
                 source, note, created_at, warned_at, escalated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'not_configured', 0, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'not_configured', ?, ?, ?, ?, ?, ?)
             """,
             (
                 body.track_id,
@@ -174,7 +192,10 @@ def create_violation(body: ViolationCreate):
                 zone["zone_type"],
                 status,
                 warn_s,
+                spot_id,
+                dist_m,
                 sms_preview,
+                repeat_count,
                 body.source,
                 body.note,
                 ts,
