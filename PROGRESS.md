@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 3: Backend API with real SQLite logic
+Step 4: Parking suggestion logic and repeat offender count
 
 ## Checklist
 
@@ -16,7 +16,10 @@ Step 3: Backend API with real SQLite logic
   - [x] Created `backend/db.py` with `owners`, `parking_spots`, `zones`, and `violations` tables
   - [x] Created `data/seed.py` with 10 mock owners, 5 Kathmandu parking spots, 5 zones (including Footpath Mode and Ambulance Lane), and sample history
   - [x] Tested `python3 data/seed.py --reset`
-- [ ] **3. Backend API with real SQLite logic**
+- [x] **3. Backend API with real SQLite logic**
+  - [x] Added routes for zones, owners, parking, violations, stats, heatmap, and weekly report
+  - [x] Wired `backend/main.py` with auto-seed on empty DB and static file mounts
+  - [x] Updated `docs/API.md` and smoke-tested all routes
 - [ ] **4. Parking suggestion logic and repeat offender count**
 - [ ] **5. Detection: YOLO on video, zone polygons, drawing zones, timer**
 - [ ] **6. OCR plate reading with manual fallback, save violation photos**
@@ -36,3 +39,8 @@ Seed or reset the mock database:
 ```bash
 python3 data/seed.py --reset
 ```
+Start the backend API:
+```bash
+uvicorn backend.main:app --reload
+```
+API docs: `http://127.0.0.1:8000/docs`
