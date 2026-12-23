@@ -108,12 +108,12 @@ MOCK_ZONES = [
     ),
     (
         "Z2",
-        "Bir Hospital Ambulance Lane",
-        "Mahabouddha, Kathmandu",
-        "ambulance_lane",
-        0,
-        27.7049,
-        85.3137,
+        "Thamel Main Road Curb",
+        "Thamel, Kathmandu",
+        "no_parking",
+        10,
+        27.7154,
+        85.3123,
     ),
     (
         "Z3",
@@ -213,13 +213,13 @@ def seed_database(reset: bool = False) -> None:
                 ("BA 01 PA 1001", "Z1", "P1", 260, "approved", 132, "Blocked entrance during rush hour (mock)"),
                 ("BA 01 PA 1001", "Z1", "P1", 260, "approved", 84, "Second stop in same no-parking curb (mock)"),
                 ("BA 01 PA 1001", "Z3", "P4", 130, "approved", 30, "Parked across footpath ramp (mock)"),
-                ("BA 02 CHA 2045", "Z2", "P1", 480, "approved", 110, "Instant alert: ambulance lane blocked (mock)"),
+                ("BA 02 CHA 2045", "Z2", "P1", 480, "approved", 110, "Stayed past warning in no-parking zone (mock)"),
                 ("BA 02 CHA 2045", "Z5", "P5", 890, "approved", 52, "Footpath obstruction near chowk (mock)"),
                 ("BA 01 PA 1002", "Z3", "P4", 130, "approved", 120, "Two-wheeler on footpath (mock)"),
                 ("BA 03 JHA 3312", "Z1", "P1", 260, "approved", 96, "Did not move after 10s grace warning (mock)"),
                 ("BA 02 PA 4480", "Z3", "P4", 130, "approved", 70, "Footpath parking near bus stop (mock)"),
                 ("BA 01 KHA 5521", "Z4", "P2", 140, "approved", 60, "Delivery van in no-parking zone (mock)"),
-                ("BA 04 PA 6678", "Z2", "P1", 480, "approved", 44, "Ambulance lane cleared late (mock)"),
+                ("BA 04 PA 6678", "Z2", "P1", 480, "approved", 44, "Parked too long on busy curb (mock)"),
                 ("BA 01 CHA 7790", "Z1", "P1", 260, "approved", 26, "Stayed past warning countdown (mock)"),
                 ("BA 02 KHA 8814", "Z5", "P5", 890, "approved", 18, "Footpath blocked near Asan (mock)"),
                 # One cancelled (good driver who moved in time) and one rejected (false positive)
@@ -227,7 +227,7 @@ def seed_database(reset: bool = False) -> None:
                 ("BA 04 PA 6678", "Z4", "P2", 140, "rejected", 9, "Officer rejected: passenger drop-off glitch (mock)"),
                 # Two pending violations ready for officer review on first load
                 ("BA 01 PA 1001", "Z1", "P1", 260, "pending", 0.5, "Sample pending no-parking alert (mock)"),
-                ("BA 02 CHA 2045", "Z2", "P1", 480, "pending", 0.2, "Sample urgent ambulance lane alert (mock)"),
+                ("BA 02 CHA 2045", "Z2", "P1", 480, "pending", 0.2, "Sample pending no-parking alert (mock)"),
             ]
 
             for plate, zcode, scode, dist_m, status, h_ago, note in history:

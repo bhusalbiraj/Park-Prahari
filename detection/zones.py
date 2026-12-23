@@ -20,9 +20,8 @@ DEFAULT_ZONES_CONFIG = PROJECT_ROOT / "data" / "zones_config.json"
 
 # BGR colors for OpenCV overlays
 ZONE_COLORS = {
-    "no_parking": (0, 165, 255),      # amber/orange
-    "footpath": (180, 90, 220),       # purple
-    "ambulance_lane": (45, 45, 230),  # urgent crimson red
+    "no_parking": (22, 145, 217),     # marigold/gold
+    "footpath": (50, 27, 158),        # deep crimson (BGR)
 }
 
 
@@ -60,8 +59,6 @@ class ActiveTimer:
         return max(0.0, now - self.entered_at)
 
     def remaining(self, now: float) -> float:
-        if self.zone.zone_type == "ambulance_lane":
-            return 0.0
         return max(0.0, self.zone.warn_seconds - self.elapsed(now))
 
 
@@ -99,8 +96,7 @@ class ZoneTimerManager:
                 )
                 self.active[key] = timer
                 events["entered"].append(timer)
-                # Ambulance lanes skip the countdown and escalate immediately
-                if zone.zone_type == "ambulance_lane" or zone.warn_seconds <= 0:
+                if zone.warn_seconds <= 0:
                     timer.escalated = True
                     events["escalated"].append(timer)
             else:
@@ -129,7 +125,7 @@ def load_zones(config_path: Path | None = None) -> list[Zone]:
     zones: list[Zone] = []
     for item in data.get("zones", []):
         ztype = item["zone_type"]
-        warn_s = 0 if ztype == "ambulance_lane" else int(item.get("warn_seconds", 10))
+        warn_s = int(item.get("warn_seconds", 10))
         zones.append(
             Zone(
                 code=item["code"],
@@ -155,11 +151,7 @@ def draw_zones(frame: np.ndarray, zones: list[Zone], alpha: float = 0.22) -> np.
 
         # Put compact label near the first vertex
         lx, ly = int(poly[0][0]), max(22, int(poly[0][1]) - 8)
-        tag = f"{zone.code}: {zone.zone_type.replace('_', ' ').upper()}"
-        if zone.zone_type == "ambulance_lane":
-            tag += " (INSTANT)"
-        else:
-            tag += f" ({zone.warn_seconds}s)"
+        tag = f"{zone.code}: {zone.zone_type.replace('_', ' ').upper()} ({zone.warn_seconds}s)"
         cv2.putText(
             frame,
             tag,
@@ -242,7 +234,7 @@ def interactive_draw_zone(video_path: str, code: str, name: str, zone_type: str,
                 {
                     "name": name or z["name"],
                     "zone_type": zone_type,
-                    "warn_seconds": 0 if zone_type == "ambulance_lane" else warn_seconds,
+                    "warn_seconds": warn_seconds,
                     "polygon": norm_poly,
                 }
             )
@@ -254,7 +246,7 @@ def interactive_draw_zone(video_path: str, code: str, name: str, zone_type: str,
                 "code": code.upper(),
                 "name": name or code.upper(),
                 "zone_type": zone_type,
-                "warn_seconds": 0 if zone_type == "ambulance_lane" else warn_seconds,
+                "warn_seconds": warn_seconds,
                 "polygon": norm_poly,
             }
         )
@@ -269,7 +261,7 @@ if __name__ == "__main__":
     parser.add_argument("--video", type=str, help="Path to sample video or image")
     parser.add_argument("--code", type=str, default="Z1")
     parser.add_argument("--name", type=str, default="")
-    parser.add_argument("--type", choices=["no_parking", "footpath", "ambulance_lane"], default="no_parking")
+    parser.add_argument("--type", choices=["no_parking", "footpath"], default="no_parking")
     parser.add_argument("--warn-seconds", type=int, default=10)
     args = parser.parse_args()
 

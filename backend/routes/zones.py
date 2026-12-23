@@ -50,9 +50,6 @@ def update_zone(zone_id: int, body: ZoneUpdate):
             raise HTTPException(status_code=404, detail="Zone not found")
 
         new_warn = row["warn_seconds"] if body.warn_seconds is None else body.warn_seconds
-        if row["zone_type"] == "ambulance_lane":
-            # Ambulance lanes never have a warning delay
-            new_warn = 0
         new_active = row["active"] if body.active is None else int(body.active)
 
         conn.execute(

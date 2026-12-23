@@ -14,7 +14,6 @@ YOLO Vehicle Detection (pretrained yolov8n.pt)
 Zone Check (polygon point-in-polygon + zone type)
    - no_parking: warn countdown (default 10s)
    - footpath: warn countdown (default 10s)
-   - ambulance_lane: 0s grace period -> instant alert
         |
         v
 Plate Reading (EasyOCR on vehicle crop, manual fallback)

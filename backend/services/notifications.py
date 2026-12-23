@@ -20,14 +20,12 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 ZONE_LABELS_EN = {
     "no_parking": "No-Parking Zone",
-    "footpath": "Footpath Mode (pedestrian walkway blocked)",
-    "ambulance_lane": "Ambulance Lane (EMERGENCY - NO GRACE PERIOD)",
+    "footpath": "Footpath Blocked (pedestrian walkway)",
 }
 
 ZONE_LABELS_NE = {
     "no_parking": "नो-पार्किङ क्षेत्र",
-    "footpath": "फुटपाथ क्षेत्र (पैदलमार्ग अवरुद्ध)",
-    "ambulance_lane": "एम्बुलेन्स लेन (आपतकालीन - तुरुन्त कारबाही)",
+    "footpath": "पैदल मार्ग अवरुद्ध (फुटपाथ)",
 }
 
 
@@ -61,12 +59,8 @@ def build_bilingual_warning(
         spot_en = "All listed nearby parking spots are currently full."
         spot_ne = "अहिले नजिकैका सूचीकृत सबै पार्किङ स्थानहरू भरिभराउ छन्।"
 
-    if zone_type == "ambulance_lane":
-        en_action = "Immediate alert sent to traffic officers. Clear the ambulance lane NOW."
-        ne_action = "ट्राफिक प्रहरीलाई तुरुन्त अलर्ट पठाइएको छ। कृपया एम्बुलेन्स लेन तुरुन्त खाली गर्नुहोस्।"
-    else:
-        en_action = f"Please move your vehicle within {warn_seconds} seconds to avoid review."
-        ne_action = f"कृपया {warn_seconds} सेकेन्डभित्र आफ्नो सवारी सार्नुहोस्, नत्र अधिकारीलाई पठाइनेछ।"
+    en_action = f"Please move your vehicle within {warn_seconds} seconds to avoid review."
+    ne_action = f"कृपया {warn_seconds} सेकेन्डभित्र आफ्नो सवारी सार्नुहोस्, नत्र अधिकारीलाई पठाइनेछ।"
 
     repeat_line = ""
     if repeat_count > 0:

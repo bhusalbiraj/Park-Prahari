@@ -56,9 +56,7 @@ def _save_mock_snapshot(violation_id: int, plate: str, zone_code: str, zone_type
 
         UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
         img = np.full((320, 560, 3), (34, 42, 54), dtype=np.uint8)
-        color = (45, 45, 220) if zone_type == "ambulance_lane" else (
-            (180, 90, 210) if zone_type == "footpath" else (0, 155, 235)
-        )
+        color = (158, 27, 50) if zone_type == "footpath" else (22, 145, 217)
         # Road/zone strip
         cv2.rectangle(img, (24, 210), (536, 294), color, -1)
         # Simple vehicle silhouette
@@ -153,9 +151,7 @@ def list_violations(
             JOIN zones z ON z.id = v.zone_id
             LEFT JOIN parking_spots p ON p.id = v.suggested_spot_id
             {where_sql}
-            ORDER BY
-                CASE WHEN v.zone_type = 'ambulance_lane' AND v.status = 'pending' THEN 0 ELSE 1 END,
-                v.id DESC
+            ORDER BY v.id DESC
             LIMIT ?
             """,
             params,
@@ -209,7 +205,7 @@ def simulate_violation(body: SimulateViolationRequest):
 
 @router.post("", status_code=201)
 def create_violation(body: ViolationCreate):
-    """Create a warning or immediate pending violation (ambulance lane = instant)."""
+    """Create a warning or immediate pending violation."""
     plate = normalize_plate(body.plate)
     conn = get_connection()
     try:
@@ -228,11 +224,8 @@ def create_violation(body: ViolationCreate):
         owner = conn.execute("SELECT * FROM owners WHERE plate = ?", (plate,)).fetchone()
         owner_id = owner["id"] if owner else None
 
-        is_ambulance = zone["zone_type"] == "ambulance_lane"
-        warn_s = 0 if is_ambulance else (
-            body.warn_seconds if body.warn_seconds is not None else zone["warn_seconds"]
-        )
-        instant = is_ambulance or body.escalate_immediately or warn_s == 0
+        warn_s = body.warn_seconds if body.warn_seconds is not None else zone["warn_seconds"]
+        instant = body.escalate_immediately or warn_s == 0
         status = "pending" if instant else "warning"
 
         nearest = find_nearest_free_spot(conn, zone["lat"], zone["lng"])
@@ -250,18 +243,9 @@ def create_violation(body: ViolationCreate):
             repeat_count=repeat_count,
         )
 
-        # Send via Telegram if configured (owner chat_id, or officer chat_id for ambulance lane)
+        # Send via Telegram if configured and the owner has saved a chat_id
         target_chat_id = owner["telegram_chat_id"] if owner else None
         tg_sent, tg_status = send_telegram_message(target_chat_id, sms_preview)
-        if is_ambulance:
-            officer_chat = get_officer_chat_id()
-            if officer_chat and officer_chat != (target_chat_id or ""):
-                off_sent, off_status = send_telegram_message(
-                    officer_chat,
-                    f"URGENT OFFICER ALERT\n{sms_preview}",
-                )
-                if off_sent and not tg_sent:
-                    tg_sent, tg_status = True, f"sent_officer ({off_status})"
 
         cur = conn.execute(
             """

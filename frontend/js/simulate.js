@@ -19,7 +19,7 @@ async function initSimulatePanel() {
       .join("");
     zoneSelect.innerHTML = zones
       .map((z) => {
-        const tag = z.zone_type === "ambulance_lane" ? "INSTANT 0s" : `${z.zone_type}, ${z.warn_seconds}s`;
+        const tag = `${z.zone_type}, ${z.warn_seconds}s`;
         return `<option value="${PP.escapeHtml(z.code)}">${PP.escapeHtml(z.code)} · ${PP.escapeHtml(z.name)} (${tag})</option>`;
       })
       .join("");

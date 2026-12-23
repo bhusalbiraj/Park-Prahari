@@ -26,8 +26,8 @@ def get_stats():
             "SELECT COUNT(*) FROM parking_spots WHERE is_free = 1"
         ).fetchone()[0]
         total_spots = conn.execute("SELECT COUNT(*) FROM parking_spots").fetchone()[0]
-        urgent_pending = conn.execute(
-            "SELECT COUNT(*) FROM violations WHERE status = 'pending' AND zone_type = 'ambulance_lane'"
+        footpath_pending = conn.execute(
+            "SELECT COUNT(*) FROM violations WHERE status = 'pending' AND zone_type = 'footpath'"
         ).fetchone()[0]
         return {
             "warning": counts.get("warning", 0),
@@ -35,7 +35,7 @@ def get_stats():
             "approved": counts.get("approved", 0),
             "rejected": counts.get("rejected", 0),
             "cancelled": counts.get("cancelled", 0),
-            "urgent_pending": urgent_pending,
+            "footpath_pending": footpath_pending,
             "free_parking_spots": free_spots,
             "total_parking_spots": total_spots,
             "mock_data": True,

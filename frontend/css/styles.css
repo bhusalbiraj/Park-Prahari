@@ -318,10 +318,6 @@ a {
   background: var(--plum-soft);
   color: var(--plum);
 }
-.badge-ambulance_lane {
-  background: var(--crimson);
-  color: #fff;
-}
 .badge-free {
   background: var(--emerald-soft);
   color: var(--emerald);

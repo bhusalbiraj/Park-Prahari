@@ -5,9 +5,8 @@ let heatLayer = null;
 let markerGroup = null;
 
 function zoneColor(type) {
-  if (type === "ambulance_lane") return "#c62828";
-  if (type === "footpath") return "#6d3fa0";
-  return "#d98218";
+  if (type === "footpath") return "#9e1b32";
+  return "#d99116";
 }
 
 function ensureMap() {

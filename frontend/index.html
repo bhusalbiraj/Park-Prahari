@@ -33,8 +33,8 @@
       <h1>Park Prahari</h1>
       <div class="tagline">Warn first, fine only when it's fair</div>
       <p class="lead">
-        AI-powered parking enforcement that detects illegal parking, footpath obstruction,
-        and blocked ambulance lanes — then gives drivers a fair Nepali + English warning
+        AI-powered parking enforcement that detects illegal parking and footpath obstruction
+        in Kathmandu — then gives drivers a fair Nepali + English warning
         pointing to the nearest <strong>free</strong> legal parking lot before escalating
         to a traffic officer for human review.
       </p>
@@ -47,7 +47,7 @@
 
     <section class="stats-grid" aria-label="Live prototype summary">
       <div class="stat-card"><div class="stat-label">Pending Officer Review</div><div class="stat-value" id="h-pending">—</div></div>
-      <div class="stat-card urgent"><div class="stat-label">Ambulance Alerts</div><div class="stat-value" id="h-urgent">—</div></div>
+      <div class="stat-card"><div class="stat-label">Footpath Blocked</div><div class="stat-value" id="h-urgent">—</div></div>
       <div class="stat-card"><div class="stat-label">Auto-Cancelled (Fair)</div><div class="stat-value" id="h-cancelled">—</div></div>
       <div class="stat-card"><div class="stat-label">Free Legal Lots</div><div class="stat-value" id="h-free">—</div></div>
     </section>
@@ -56,8 +56,7 @@
       <div class="card-title"><span>The Problem in Kathmandu</span></div>
       <p style="margin:0; color:var(--ink-soft); font-size:0.96rem;">
         Narrow streets, busy market hubs like New Road and Asan, and scarce curbside information
-        push drivers to stop in no-parking zones, on pedestrian footpaths, and even inside hospital
-        ambulance lanes. Purely punitive ticketing frustrates citizens who simply did not know where
+        push drivers to stop in no-parking zones and on pedestrian footpaths. Purely punitive ticketing frustrates citizens who simply did not know where
         the nearest open lot was, while manual patrolling leaves chronic hotspots unmeasured.
       </p>
     </section>
@@ -99,15 +98,9 @@
           </p>
         </div>
         <div style="background:var(--plum-soft); border:1px solid #dbc4f3; border-radius:var(--radius-sm); padding:14px;">
-          <span class="badge badge-footpath">Footpath Mode · 10s Grace</span>
+          <span class="badge badge-footpath">Footpath Blocked · 10s Grace</span>
           <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
-            Protects pedestrian walkways in busy hubs like Putalisadak and Asan with dedicated tracking.
-          </p>
-        </div>
-        <div style="background:var(--crimson-soft); border:1px solid #f3b5b5; border-radius:var(--radius-sm); padding:14px;">
-          <span class="badge badge-ambulance_lane">Ambulance Lane · 0s Instant</span>
-          <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
-            Emergency hospital access skips the warning countdown and triggers an immediate top-priority officer alert.
+            Protects pedestrian walkways in busy hubs like Putalisadak and Ason with dedicated tracking.
           </p>
         </div>
       </div>
@@ -117,7 +110,7 @@
       <div class="card-title"><span>How the System Works</span></div>
       <div class="flow-strip">
         <div class="flow-step"><strong>1. Detect</strong>Pretrained YOLO tracks vehicles entering a zone polygon.</div>
-        <div class="flow-step"><strong>2. Time</strong>10s grace countdown (or instant 0s for ambulance lanes).</div>
+        <div class="flow-step"><strong>2. Time</strong>10s grace countdown before escalating to an officer.</div>
         <div class="flow-step"><strong>3. Read Plate</strong>EasyOCR reads the plate with manual fallback.</div>
         <div class="flow-step"><strong>4. Warn</strong>Nepali + English SMS-ready alert (Telegram demo) with nearest free lot.</div>
         <div class="flow-step"><strong>5. Review</strong>Auto-cancels if moved; otherwise officer approves or rejects.</div>

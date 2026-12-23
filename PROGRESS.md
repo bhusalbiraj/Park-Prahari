@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-All 13 steps complete! Ready for demo video / Telegram token setup (optional) and hackathon pitch.
+Add Nepal plates normalization, BS/AD dates, NPR placeholder fine, and EN/नेपाली toggle
 
 ## Checklist
 
@@ -14,7 +14,7 @@ All 13 steps complete! Ready for demo video / Telegram token setup (optional) an
   - [x] Created initial `README.md`, `PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/API.md`
 - [x] **2. Database schema and seed data**
   - [x] Created `backend/db.py` with `owners`, `parking_spots`, `zones`, and `violations` tables
-  - [x] Created `data/seed.py` with 10 mock owners, 5 Kathmandu parking spots, 5 zones (including Footpath Mode and Ambulance Lane), and sample history
+  - [x] Created `data/seed.py` with mock owners, Kathmandu parking spots, zones (`no_parking`, `footpath`), and sample history
   - [x] Tested `python3 data/seed.py --reset`
 - [x] **3. Backend API with real SQLite logic**
   - [x] Added routes for zones, owners, parking, violations, stats, heatmap, and weekly report
@@ -25,7 +25,7 @@ All 13 steps complete! Ready for demo video / Telegram token setup (optional) an
   - [x] Added `GET /api/parking/nearest` endpoint
   - [x] Attached suggested spot, distance, and repeat offender count to violations and owner lookups
 - [x] **5. Detection: YOLO on video, zone polygons, drawing zones, timer**
-  - [x] Added normalized zone config `data/zones_config.json` (no_parking, ambulance_lane, footpath)
+  - [x] Added normalized zone config `data/zones_config.json` (`no_parking`, `footpath`)
   - [x] Added `detection/zones.py` with polygon tests, overlay drawing, interactive `--draw` CLI, and `ZoneTimerManager`
   - [x] Added `detection/detector.py` wrapping pretrained Ultralytics YOLO with vehicle tracking
 - [x] **6. OCR plate reading with manual fallback, save violation photos**
@@ -40,7 +40,7 @@ All 13 steps complete! Ready for demo video / Telegram token setup (optional) an
   - [x] Saved SMS preview fallback on every violation and tested graceful fallback without token
 - [x] **9. Officer dashboard**
   - [x] Built shared Kathmandu-inspired stylesheet `frontend/css/styles.css` and `frontend/js/common.js`
-  - [x] Built `frontend/officer.html` + `frontend/js/officer.js` with pending queue, ambulance priority, repeat offender badges, Nepali/English SMS preview, Approve/Reject, and 5s auto-refresh
+  - [x] Built `frontend/officer.html` + `frontend/js/officer.js` with pending queue, repeat offender badges, Nepali/English SMS preview, Approve/Reject, and 5s auto-refresh
 - [x] **10. Parking panel and demo flip button**
   - [x] Added `frontend/js/parking.js` with live Kathmandu parking spot list, nearest-free preview dropdown, and demo Flip Free/Full buttons
 - [x] **11. Heatmap and weekly report page**
@@ -53,7 +53,15 @@ All 13 steps complete! Ready for demo video / Telegram token setup (optional) an
   - [x] Added `POST /api/violations/simulate` with auto-generated mock JPEG photo proof
   - [x] Added Demo Mode **Simulate Detection** card (`frontend/js/simulate.js`) on the officer dashboard
   - [x] Updated `README.md` with setup, Telegram BotFather steps, video mode, and judge demo script
-  - [x] Verified all Python files, all frontend pages, full detect -> warn -> auto-cancel -> flip parking -> ambulance alert -> approve -> heatmap -> report flow
+  - [x] Verified all Python files, all frontend pages, full detect -> warn -> auto-cancel -> flip parking -> approve -> heatmap -> report flow
+
+### Round 2 polish
+- [x] **Removed `ambulance_lane` everywhere** — only `no_parking` and `footpath` zones remain across DB, seed, backend, detection, frontend, and docs.
+- [ ] **Nepal context** — Devanagari/Latin plate normalization, bike/scooter icons, NPR placeholder fine, AD/BS dates, EN/नेपाली UI & warning toggle
+- [ ] **Kathmandu parking & heatmap** — updated demo parking spots (Thamel, New Road, Durbar Marg, Putalisadak, New Baneshwor, Lagankhel, Sundhara) and heatmap zones (Ason, New Road, Thamel, Putalisadak, Baneshwor, Lagankhel)
+- [ ] **Check a Video page** — upload/select video, 7-step animated pipeline, sampled YOLO frames, OCR crop + manual fallback, Telegram/SMS preview, optional polygon adjustment
+- [ ] **Nepal-inspired UI redesign + logo placeholder** — Himalayan blue, deep crimson, warm cream, gold accents, `frontend/assets/logo.png`
+- [ ] **Final README, tests, and push to `origin main`**
 
 ## Known issues
 - `easyocr` is not installed yet because `pip install easyocr` pulls in `opencv-python-headless` which can clash with your GUI `opencv-python`. Install with `pip install --no-deps easyocr && pip install shapely pyclipper python-bidi scikit-image ninja` if you want live OCR, or keep `DISABLE_OCR=1` / `--manual-plate`.

@@ -7,7 +7,7 @@ async function loadStats() {
   try {
     const s = await PP.api("/api/stats");
     document.getElementById("stat-pending").textContent = s.pending;
-    document.getElementById("stat-urgent").textContent = s.urgent_pending;
+    document.getElementById("stat-urgent").textContent = s.footpath_pending ?? 0;
     document.getElementById("stat-warning").textContent = s.warning;
     document.getElementById("stat-cancelled").textContent = s.cancelled;
     document.getElementById("stat-approved").textContent = s.approved;
@@ -36,7 +36,7 @@ async function loadTelegramStatus() {
 }
 
 function renderViolationCard(v) {
-  const isUrgent = v.zone_type === "ambulance_lane" && v.status === "pending";
+  const isUrgent = false;
   const repeats = Number(v.current_repeat_count ?? v.repeat_count ?? 0);
   const repeatBadge =
     repeats > 0
@@ -82,7 +82,7 @@ function renderViolationCard(v) {
         </div>
         <div class="violation-details">
           <strong>Detected:</strong> ${PP.formatTime(v.created_at)} ·
-          <strong>Grace:</strong> ${v.zone_type === "ambulance_lane" ? "0s (instant)" : `${v.warn_seconds}s`} ·
+          <strong>Grace:</strong> ${v.warn_seconds}s ·
           <strong>Owner (mock):</strong> ${PP.escapeHtml(v.owner_name || "Unregistered")}
         </div>
         <div class="violation-details">

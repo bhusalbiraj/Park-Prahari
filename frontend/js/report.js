@@ -65,13 +65,13 @@ async function loadWeeklyReport() {
     }
 
     const topZone = r.by_zone[0];
-    const amb = r.by_type.find((t) => t.zone_type === "ambulance_lane");
+    const fp = r.by_type.find((t) => t.zone_type === "footpath");
     const recs = [];
     if (topZone) {
       recs.push(`Prioritize signage and extra legal bays near ${topZone.name} (${topZone.approved} approved in 7 days).`);
     }
-    if (amb && amb.total > 0) {
-      recs.push(`Keep zero-grace ambulance lane monitoring active at Bir Hospital (${amb.total} events recorded).`);
+    if (fp && fp.total > 0) {
+      recs.push(`Add footpath bollards and pedestrian markings where footpaths were blocked (${fp.total} events recorded).`);
     }
     recs.push(
       `${r.totals.cancelled} driver(s) moved within the grace period — showing warn-first reduces unnecessary fines.`

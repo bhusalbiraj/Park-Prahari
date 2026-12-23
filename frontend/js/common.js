@@ -2,8 +2,7 @@
 
 const PP = {
   zoneLabel(type) {
-    if (type === "ambulance_lane") return "Ambulance Lane";
-    if (type === "footpath") return "Footpath Mode";
+    if (type === "footpath") return "Footpath Blocked";
     return "No-Parking";
   },
 

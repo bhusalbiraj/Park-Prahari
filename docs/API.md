@@ -10,9 +10,9 @@ Interactive Swagger docs are also available at `http://127.0.0.1:8000/docs` when
 - `GET /api/health` — Returns `{ "status": "ok", "app": "Park Prahari", "mock_data": true }`
 
 ## Zones
-- `GET /api/zones` — List all 5 enforcement zones (`no_parking`, `footpath`, `ambulance_lane`)
+- `GET /api/zones` — List all enforcement zones (`no_parking`, `footpath`)
 - `GET /api/zones/{zone_id}` — Fetch one zone
-- `PATCH /api/zones/{zone_id}` — Update `warn_seconds` (0–300, locked to `0` for `ambulance_lane`) or `active`
+- `PATCH /api/zones/{zone_id}` — Update `warn_seconds` (0–300) or `active`
 
 ## Owners (Mock DB)
 - `GET /api/owners` — List all mock owners with `approved_violations` count
@@ -28,9 +28,9 @@ Interactive Swagger docs are also available at `http://127.0.0.1:8000/docs` when
 - `GET /api/parking/nearest?lat=..&lng=..` or `?zone_code=Z1` — Find nearest **free** legal parking spot by Haversine distance, plus `all_ranked`
 
 ## Violations
-- `GET /api/violations?status=pending&zone_type=footpath&limit=100` — List violations (urgent `ambulance_lane` pending items sorted first)
+- `GET /api/violations?status=pending&zone_type=footpath&limit=100` — List violations (newest first)
 - `GET /api/violations/{id}` — Get a single violation with owner, zone, and suggested spot details
-- `POST /api/violations` — Create a warning (or instant pending alert if `ambulance_lane` or `escalate_immediately: true`)
+- `POST /api/violations` — Create a warning (or immediate pending alert if `escalate_immediately: true`)
 - `POST /api/violations/simulate` — Demo mode shortcut: create a violation with a generated mock JPEG photo snapshot
 - `POST /api/violations/{id}/escalate` — Move a `warning` into `pending`
 - `POST /api/violations/{id}/approve` — Officer approves violation (updates repeat count, heatmap, report)

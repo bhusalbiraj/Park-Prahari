@@ -199,8 +199,7 @@ def run_video_loop(args: argparse.Namespace, client: BackendClient) -> None:
     zones = load_zones()
     if args.warn_seconds is not None:
         for z in zones:
-            if z.zone_type != "ambulance_lane":
-                z.warn_seconds = args.warn_seconds
+            z.warn_seconds = args.warn_seconds
 
     detector = VehicleDetector(model_name=args.model, conf=args.conf)
     detector.load()
@@ -237,7 +236,7 @@ def run_video_loop(args: argparse.Namespace, client: BackendClient) -> None:
             now = time.monotonic()
             events = timers.update(hits, now=now)
 
-            # 1) Entered zone -> read plate & start warning (or instant alert for ambulance lane)
+            # 1) Entered zone -> read plate & start warning countdown
             for timer in events["entered"]:
                 det = det_by_track.get(timer.track_id)
                 default_plate = args.default_plate
@@ -251,31 +250,22 @@ def run_video_loop(args: argparse.Namespace, client: BackendClient) -> None:
                         default_plate=default_plate,
                     )
                 timer.plate = plate
-                is_amb = timer.zone.zone_type == "ambulance_lane"
                 v = client.create_violation(
                     plate=plate,
                     zone_code=timer.zone.code,
                     track_id=timer.track_id,
                     source="video" if isinstance(source_val, str) else "camera",
                     note=f"Detected via YOLO ({method})",
-                    escalate_immediately=is_amb,
-                    warn_seconds=0 if is_amb else timer.zone.warn_seconds,
+                    escalate_immediately=False,
+                    warn_seconds=timer.zone.warn_seconds,
                 )
                 if v:
                     timer.violation_id = v["id"]
                     timer.warn_sent = True
                     print(f"[EVENT] Entered {timer.zone.code}: {plate} -> violation #{v['id']} ({v['status']})")
-                    # Always save a snapshot immediately for instant ambulance lane alerts
-                    if is_amb:
-                        snap = save_violation_photo(
-                            frame, plate, timer.zone.code, det.bbox if det else None
-                        )
-                        client.upload_photo(v["id"], snap)
 
             # 2) Countdown expired -> upload photo proof and escalate to officer dashboard
             for timer in events["escalated"]:
-                if timer.zone.zone_type == "ambulance_lane":
-                    continue
                 if timer.violation_id is None:
                     continue
                 det = det_by_track.get(timer.track_id)
@@ -298,9 +288,7 @@ def run_video_loop(args: argparse.Namespace, client: BackendClient) -> None:
             # Build visual labels for display
             labels = {}
             for timer in timers.active.values():
-                if timer.zone.zone_type == "ambulance_lane":
-                    labels[timer.track_id] = (f"AMBULANCE ALERT! {timer.plate or ''}", (40, 40, 235))
-                elif timer.escalated:
+                if timer.escalated:
                     labels[timer.track_id] = (f"VIOLATION {timer.plate or ''}", (40, 40, 235))
                 else:
                     rem = timer.remaining(now)

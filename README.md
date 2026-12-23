@@ -4,7 +4,7 @@
 
 **Tagline:** *Warn first, fine only when it's fair.*
 
-Park Prahari is a student hackathon prototype for the **E-Governance** category (Nepal). It detects illegal parking, footpath obstruction, and blocked ambulance lanes in Kathmandu, sends a bilingual (**Nepali + English**) warning pointing drivers to the nearest **free** legal parking spot, auto-cancels if they leave in time, and only escalates to the officer dashboard with photo proof when the vehicle stays (or immediately for ambulance lanes).
+Park Prahari is a student hackathon prototype for the **E-Governance** category (Nepal). It detects illegal parking and footpath obstruction in Kathmandu, sends a bilingual (**Nepali + English**) warning pointing drivers to the nearest **free** legal parking spot, auto-cancels if they leave in time, and only escalates to the officer dashboard with photo proof when the vehicle stays.
 
 ## Three Goals
 
@@ -15,8 +15,7 @@ Park Prahari is a student hackathon prototype for the **E-Governance** category 
 ## Features Built
 
 - No-parking zones with warn-first countdown (default `10s`, configurable)
-- **Footpath Mode** zone type for vehicles blocking pedestrian walkways
-- **Ambulance Lane Alert** zone type with **0s grace period** (instant top-priority officer alert)
+- **Footpath Blocked** zone type for vehicles blocking pedestrian walkways
 - Repeat offender count shown live on every violation card
 - Bilingual **Nepali + English** warning text (sent via Telegram Bot API for demo; labelled **"SMS-ready"** in the UI, with SMS preview saved on every violation)
 - Legal parking finder with Kathmandu coordinates and a **Flip Free / Full** demo button
@@ -79,7 +78,7 @@ Park Prahari is a student hackathon prototype for the **E-Governance** category 
      -H "Content-Type: application/json" \
      -d '{"telegram_chat_id": "123456789"}'
    ```
-6. Optional: set `OFFICER_TELEGRAM_CHAT_ID` in `.env` to copy urgent Ambulance Lane alerts to an officer phone.
+6. Optional: set `OFFICER_TELEGRAM_CHAT_ID` in `.env` if you want to copy demo alerts to a second chat.
 
 If no token is set, the app keeps working cleanly and saves the full Nepali + English SMS preview on every violation.
 
@@ -93,9 +92,6 @@ If no token is set, the app keeps working cleanly and saves the full Nepali + En
 
   # Vehicle leaves in time -> auto-cancels!
   python3 detection/run_camera.py --simulate --plate "BA 01 PA 1002" --zone Z3 --leave-early
-
-  # Ambulance lane -> instant officer alert (0s grace)
-  python3 detection/run_camera.py --simulate --plate "BA 02 CHA 2045" --zone Z2 --instant
   ```
 
 - **Option B — Recorded video file:**
@@ -117,9 +113,8 @@ If no token is set, the app keeps working cleanly and saves the full Nepali + En
    - In **Demo Mode: Simulate Detection**, select `BA 01 PA 1002`, zone `Z3` (Footpath Mode), **uncheck** instant escalation, and click **Simulate Detection**.
    - Switch to the **Warning Timer** tab, expand the **Nepali + English SMS preview** showing the nearest free lot (`Putalisadak Star Mall Lot ~126m`).
    - Click **Vehicle Left (Cancel)** (or run `--leave-early` from CLI) to show the system does *not* fine drivers who move promptly.
-3. **Emergency Mode — Ambulance Lane (0s Grace)**
-   - Select `BA 02 CHA 2045`, zone `Z2` (Bir Hospital Ambulance Lane), click **Simulate Detection**.
-   - Point out that it skips the grace period completely, pins to the top in red, shows the **repeat offender badge**, and displays the mock snapshot.
+3. **No-Parking Instant Demo**
+   - Select `BA 02 CHA 2045`, zone `Z2`, keep instant checked, click **Simulate Detection** to show photo proof and the **repeat offender badge**.
 4. **Smart Parking Flip**
    - In **Legal Parking Finder**, select `Z1` (New Road) — it recommends **P1 Dharahara Underground Parking (~257m)**.
    - Click **Flip Full** on `P1`. Watch it immediately re-route to the next nearest **free** spot (skipping `P3` which is already full).
