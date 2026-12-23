@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 7: Connect detection to the backend (event + auto-cancel)
+Step 8: Telegram warning (Nepali + English) and SMS preview fallback
 
 ## Checklist
 
@@ -31,7 +31,9 @@ Step 7: Connect detection to the backend (event + auto-cancel)
 - [x] **6. OCR plate reading with manual fallback, save violation photos**
   - [x] Added `detection/plate_ocr.py` with EasyOCR support, plate text cleaner, manual prompt/mock fallback, and annotated JPEG snapshot saver
   - [x] Tested fallback flow and photo saving to `uploads/`
-- [ ] **7. Connect detection to backend (event + auto-cancel)**
+- [x] **7. Connect detection to backend (event + auto-cancel)**
+  - [x] Added `detection/run_camera.py` connecting YOLO + zone timer + OCR + backend API
+  - [x] Added `--simulate`, `--leave-early`, and `--instant` CLI options and tested end-to-end against uvicorn
 - [ ] **8. Telegram warning (Nepali + English) and SMS preview fallback**
 - [ ] **9. Officer dashboard**
 - [ ] **10. Parking panel and demo flip button**
@@ -40,7 +42,8 @@ Step 7: Connect detection to the backend (event + auto-cancel)
 - [ ] **13. Demo mode, simulate-detection button, README + demo script, final test**
 
 ## Known issues
-- `easyocr` is not yet installed in the local Python environment (will check/install in step 6).
+- `easyocr` is not installed yet because `pip install easyocr` pulls in `opencv-python-headless` which can clash with your GUI `opencv-python`. Install with `pip install --no-deps easyocr && pip install shapely pyclipper python-bidi scikit-image ninja` if you want live OCR, or keep `DISABLE_OCR=1` / `--manual-plate`.
+- `data/videos/demo.mp4` is not included (user needs to drop a sample street video there for video mode; `--simulate` works without any video).
 
 ## How to run
 Seed or reset the mock database:
