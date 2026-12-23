@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 10: Parking panel and demo flip button
+Step 11: Heatmap and weekly report page
 
 ## Checklist
 
@@ -41,7 +41,8 @@ Step 10: Parking panel and demo flip button
 - [x] **9. Officer dashboard**
   - [x] Built shared Kathmandu-inspired stylesheet `frontend/css/styles.css` and `frontend/js/common.js`
   - [x] Built `frontend/officer.html` + `frontend/js/officer.js` with pending queue, ambulance priority, repeat offender badges, Nepali/English SMS preview, Approve/Reject, and 5s auto-refresh
-- [ ] **10. Parking panel and demo flip button**
+- [x] **10. Parking panel and demo flip button**
+  - [x] Added `frontend/js/parking.js` with live Kathmandu parking spot list, nearest-free preview dropdown, and demo Flip Free/Full buttons
 - [ ] **11. Heatmap and weekly report page**
 - [ ] **12. Landing page and design polish**
 - [ ] **13. Demo mode, simulate-detection button, README + demo script, final test**
