@@ -1,0 +1,46 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Model weights & ML cache
+*.pt
+*.pth
+*.onnx
+*.engine
+runs/
+
+# Uploaded violation photos & local DB
+uploads/*
+!uploads/.gitkeep
+data/uploads/*
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Large sample videos (keep folder via .gitkeep)
+data/videos/*
+!data/videos/.gitkeep
+*.mp4
+*.mov
+*.avi
+*.mkv
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
