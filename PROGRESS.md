@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 4: Parking suggestion logic and repeat offender count
+Step 5: Detection (YOLO on video, zone polygons, drawing zones, timer)
 
 ## Checklist
 
@@ -20,7 +20,10 @@ Step 4: Parking suggestion logic and repeat offender count
   - [x] Added routes for zones, owners, parking, violations, stats, heatmap, and weekly report
   - [x] Wired `backend/main.py` with auto-seed on empty DB and static file mounts
   - [x] Updated `docs/API.md` and smoke-tested all routes
-- [ ] **4. Parking suggestion logic and repeat offender count**
+- [x] **4. Parking suggestion logic and repeat offender count**
+  - [x] Added Haversine nearest-free spot helper and repeat offender counter in `backend/services/parking.py`
+  - [x] Added `GET /api/parking/nearest` endpoint
+  - [x] Attached suggested spot, distance, and repeat offender count to violations and owner lookups
 - [ ] **5. Detection: YOLO on video, zone polygons, drawing zones, timer**
 - [ ] **6. OCR plate reading with manual fallback, save violation photos**
 - [ ] **7. Connect detection to backend (event + auto-cancel)**
