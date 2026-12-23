@@ -7,9 +7,23 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter
 
 from backend.db import get_connection
+from backend.services.nepal import ad_to_bs_dict, get_default_fine_npr
 
 router = APIRouter(prefix="/api", tags=["reports"])
 NPT = timezone(timedelta(hours=5, minutes=45))
+
+
+@router.get("/config")
+def get_public_config():
+    """Public UI config: placeholder fine rate, AD/BS date, demo label."""
+    now = datetime.now(NPT)
+    return {
+        "default_fine_npr": get_default_fine_npr(),
+        "fine_is_placeholder": True,
+        "date_ad": now.date().isoformat(),
+        "date_bs": ad_to_bs_dict(now),
+        "demo_prototype": True,
+    }
 
 
 @router.get("/stats")

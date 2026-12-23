@@ -6,14 +6,18 @@ from datetime import datetime
 import os
 from pathlib import Path
 import re
+import sys
 
 import cv2
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
 
-# Clean OCR noise down to plate-friendly characters
+from backend.services.nepal import normalize_nepali_plate
+
 _PLATE_CLEAN_RE = re.compile(r"[^A-Z0-9 ]+")
 
 # Lazy singleton so EasyOCR loads weights only once per run
@@ -22,9 +26,8 @@ _OCR_LOAD_ERROR: str | None = None
 
 
 def clean_plate_text(raw: str) -> str:
-    text = raw.upper().replace("-", " ").replace("_", " ")
-    text = _PLATE_CLEAN_RE.sub("", text)
-    return " ".join(text.split())
+    """Normalize Nepali Devanagari or Latin embossed plate text for matching."""
+    return normalize_nepali_plate(raw)
 
 
 def get_ocr_reader():

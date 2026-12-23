@@ -10,9 +10,11 @@ import cv2
 import numpy as np
 
 # COCO vehicle class IDs used by standard YOLOv8 weights
+# Bikes/scooters are the majority in Nepal, so class 3 (motorcycle) is front and center.
 VEHICLE_CLASSES = {
+    1: "bicycle",
     2: "car",
-    3: "motorcycle",
+    3: "bike/scooter",
     5: "bus",
     7: "truck",
 }

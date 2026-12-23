@@ -18,8 +18,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.db import get_connection, init_db, normalize_plate
+from backend.services.nepal import ad_to_bs_dict, get_default_fine_npr
+from backend.services.notifications import build_warning_parts
 
-# Nepal Standard Time (+05:45) for readable mock timestamps
+# Nepal Standard Time (+05:45)
 NPT = timezone(timedelta(hours=5, minutes=45))
 
 
@@ -27,121 +29,38 @@ def iso_hours_ago(hours: float) -> str:
     return (datetime.now(NPT) - timedelta(hours=hours)).isoformat(timespec="seconds")
 
 
-# 10 clearly fake owners with fake phone numbers (980000xxxx)
+# 10 clearly fake owners with realistic Nepali-style plates (majority bikes & scooters)
+# Tuple: (latin_plate, devanagari_plate, name, fake_phone, vehicle_type)
 MOCK_OWNERS = [
-    ("BA 01 PA 1001", "Aarav Shrestha (Mock)", "+977-9800000101", "car"),
-    ("BA 01 PA 1002", "Sita Maharjan (Mock)", "+977-9800000102", "motorcycle"),
-    ("BA 02 CHA 2045", "Bikash Tamang (Mock)", "+977-9800000103", "car"),
-    ("BA 03 JHA 3312", "Nisha Gurung (Mock)", "+977-9800000104", "suv"),
-    ("BA 02 PA 4480", "Rohan Thapa (Mock)", "+977-9800000105", "motorcycle"),
-    ("BA 01 KHA 5521", "Priya Adhikari (Mock)", "+977-9800000106", "van"),
-    ("BA 04 PA 6678", "Suman Karki (Mock)", "+977-9800000107", "car"),
-    ("BA 01 CHA 7790", "Anjali Rai (Mock)", "+977-9800000108", "car"),
-    ("BA 02 KHA 8814", "Dipesh Joshi (Mock)", "+977-9800000109", "scooter"),
-    ("BA 01 PA 9900", "Kavita Sharma (Mock)", "+977-9800000110", "car"),
+    ("Ba 1 Pa 2345", "बा १ प २३४५", "Aarav Shrestha (Demo)", "+977-9800000101", "bike"),
+    ("Ba 2 Pa 4480", "बा २ प ४४८०", "Sita Maharjan (Demo)", "+977-9800000102", "scooter"),
+    ("Ba 92 Pa 6712", "बा ९२ प ६७१२", "Bikash Tamang (Demo)", "+977-9800000103", "bike"),
+    ("Ba 1 Cha 5521", "बा १ च ५५२१", "Nisha Gurung (Demo)", "+977-9800000104", "car"),
+    ("Bagmati 02-018 Pa 3341", "बागमती ०२-०१८ प ३३४१", "Rohan Thapa (Demo)", "+977-9800000105", "scooter"),
+    ("Ba 88 Pa 9044", "बा ८८ प ९०४४", "Priya Adhikari (Demo)", "+977-9800000106", "scooter"),
+    ("Ba 4 Pa 6678", "बा ४ प ६६७८", "Suman Karki (Demo)", "+977-9800000107", "bike"),
+    ("Ba 15 Cha 7790", "बा १५ च ७७९०", "Anjali Rai (Demo)", "+977-9800000108", "car"),
+    ("Ba 74 Pa 8814", "बा ७४ प ८८१४", "Dipesh Joshi (Demo)", "+977-9800000109", "scooter"),
+    ("Ba 21 Pa 9900", "बा २१ प ९९००", "Kavita Sharma (Demo)", "+977-9800000110", "bike"),
 ]
 
-# 5 legal parking spots in central Kathmandu
+# Initial demo parking spots in Kathmandu (expanded in next step)
+# Tuple: (code, name, address, lat, lng, capacity, free_spots, is_free, fee_note)
 MOCK_PARKING_SPOTS = [
-    (
-        "P1",
-        "Dharahara Underground Parking",
-        "Sundhara, Kathmandu",
-        27.7009,
-        85.3119,
-        120,
-        1,
-        "Rs 20/hr (mock)",
-    ),
-    (
-        "P2",
-        "Durbar Marg Smart Lot",
-        "Durbar Marg, Kathmandu",
-        27.7114,
-        85.3176,
-        60,
-        1,
-        "Rs 25/hr (mock)",
-    ),
-    (
-        "P3",
-        "Ratnapark East Side Lot",
-        "Ratnapark, Kathmandu",
-        27.7061,
-        85.3156,
-        80,
-        0,
-        "Rs 15/hr (mock)",
-    ),
-    (
-        "P4",
-        "Putalisadak Star Mall Lot",
-        "Putalisadak, Kathmandu",
-        27.7037,
-        85.3221,
-        45,
-        1,
-        "Rs 20/hr (mock)",
-    ),
-    (
-        "P5",
-        "Thamel Chhaya Center Lot",
-        "Thamel, Kathmandu",
-        27.7155,
-        85.3114,
-        90,
-        1,
-        "Rs 30/hr (mock)",
-    ),
+    ("P1", "Thamel Demo Parking", "Thamel, Kathmandu", 27.7154, 85.3123, 80, 24, 1, "NPR 25/hr (demo)"),
+    ("P2", "New Road Demo Parking", "New Road, Kathmandu", 27.7041, 85.3131, 100, 18, 1, "NPR 20/hr (demo)"),
+    ("P3", "Durbar Marg Demo Parking", "Durbar Marg, Kathmandu", 27.7118, 85.3166, 60, 0, 0, "NPR 30/hr (demo)"),
+    ("P4", "Putalisadak Demo Parking", "Putalisadak, Kathmandu", 27.7050, 85.3205, 50, 14, 1, "NPR 20/hr (demo)"),
+    ("P5", "New Baneshwor Demo Parking", "New Baneshwor, Kathmandu", 27.6915, 85.3420, 75, 29, 1, "NPR 20/hr (demo)"),
 ]
 
-# 5 enforcement zones covering all 3 zone types
+# Initial demo no-parking & footpath zones (only two zone types)
 MOCK_ZONES = [
-    (
-        "Z1",
-        "New Road Gate Curb",
-        "New Road, Kathmandu",
-        "no_parking",
-        10,
-        27.7032,
-        85.3116,
-    ),
-    (
-        "Z2",
-        "Thamel Main Road Curb",
-        "Thamel, Kathmandu",
-        "no_parking",
-        10,
-        27.7154,
-        85.3123,
-    ),
-    (
-        "Z3",
-        "Putalisadak Chowk Footpath",
-        "Putalisadak, Kathmandu",
-        "footpath",
-        10,
-        27.7045,
-        85.3212,
-    ),
-    (
-        "Z4",
-        "Durbar Marg South Curb",
-        "Durbar Marg, Kathmandu",
-        "no_parking",
-        10,
-        27.7102,
-        85.3179,
-    ),
-    (
-        "Z5",
-        "Asan Market Footpath",
-        "Asan, Kathmandu",
-        "footpath",
-        10,
-        27.7076,
-        85.3124,
-    ),
+    ("Z1", "New Road Gate Curb", "New Road, Kathmandu", "no_parking", 10, 27.7032, 85.3116),
+    ("Z2", "Thamel Main Road Curb", "Thamel, Kathmandu", "no_parking", 10, 27.7151, 85.3118),
+    ("Z3", "Putalisadak Chowk Footpath", "Putalisadak, Kathmandu", "footpath", 10, 27.7045, 85.3212),
+    ("Z4", "Ason Market Footpath", "Ason, Kathmandu", "footpath", 10, 27.7076, 85.3124),
+    ("Z5", "New Baneshwor Curb", "Baneshwor, Kathmandu", "no_parking", 10, 27.6908, 85.3414),
 ]
 
 
@@ -162,23 +81,25 @@ def seed_database(reset: bool = False) -> None:
 
         now_str = iso_hours_ago(0)
 
-        for plate, name, phone, vtype in MOCK_OWNERS:
+        for plate, plate_ne, name, phone, vtype in MOCK_OWNERS:
+            pkey = normalize_plate(plate)
             conn.execute(
                 """
-                INSERT OR IGNORE INTO owners (plate, full_name, phone, vehicle_type, is_mock, created_at)
-                VALUES (?, ?, ?, ?, 1, ?)
+                INSERT OR IGNORE INTO owners
+                    (plate, plate_key, plate_ne, full_name, phone, vehicle_type, is_mock, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, ?)
                 """,
-                (normalize_plate(plate), name, phone, vtype, now_str),
+                (plate, pkey, plate_ne, name, phone, vtype, now_str),
             )
 
-        for code, name, addr, lat, lng, cap, is_free, fee in MOCK_PARKING_SPOTS:
+        for code, name, addr, lat, lng, cap, free_s, is_free, fee in MOCK_PARKING_SPOTS:
             conn.execute(
                 """
                 INSERT OR IGNORE INTO parking_spots
-                    (code, name, address, lat, lng, capacity, is_free, fee_note, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (code, name, address, lat, lng, capacity, free_spots, is_free, fee_note, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (code, name, addr, lat, lng, cap, is_free, fee, now_str),
+                (code, name, addr, lat, lng, cap, free_s, is_free, fee, now_str),
             )
 
         for code, name, loc, ztype, warn_s, lat, lng in MOCK_ZONES:
@@ -191,85 +112,93 @@ def seed_database(reset: bool = False) -> None:
                 (code, name, loc, ztype, warn_s, lat, lng),
             )
 
-        # Only add sample violation history when the table is empty
         existing = conn.execute("SELECT COUNT(*) FROM violations").fetchone()[0]
         if existing == 0:
             owner_map = {
-                row["plate"]: row["id"]
-                for row in conn.execute("SELECT id, plate FROM owners").fetchall()
+                row["plate_key"]: (row["id"], row["plate"])
+                for row in conn.execute("SELECT id, plate, plate_key FROM owners").fetchall()
             }
             zone_map = {
-                row["code"]: (row["id"], row["zone_type"], row["warn_seconds"])
-                for row in conn.execute("SELECT id, code, zone_type, warn_seconds FROM zones").fetchall()
+                row["code"]: dict(row)
+                for row in conn.execute("SELECT * FROM zones").fetchall()
             }
             spot_map = {
-                row["code"]: row["id"]
-                for row in conn.execute("SELECT id, code FROM parking_spots").fetchall()
+                row["code"]: dict(row)
+                for row in conn.execute("SELECT * FROM parking_spots").fetchall()
             }
+            fine_npr = get_default_fine_npr()
 
-            # (plate, zone_code, spot_code, dist_m, status, hours_ago, note)
             history = [
-                # Repeat offender demo data (BA 01 PA 1001 has 3 approved, BA 02 CHA 2045 has 2)
-                ("BA 01 PA 1001", "Z1", "P1", 260, "approved", 132, "Blocked entrance during rush hour (mock)"),
-                ("BA 01 PA 1001", "Z1", "P1", 260, "approved", 84, "Second stop in same no-parking curb (mock)"),
-                ("BA 01 PA 1001", "Z3", "P4", 130, "approved", 30, "Parked across footpath ramp (mock)"),
-                ("BA 02 CHA 2045", "Z2", "P1", 480, "approved", 110, "Stayed past warning in no-parking zone (mock)"),
-                ("BA 02 CHA 2045", "Z5", "P5", 890, "approved", 52, "Footpath obstruction near chowk (mock)"),
-                ("BA 01 PA 1002", "Z3", "P4", 130, "approved", 120, "Two-wheeler on footpath (mock)"),
-                ("BA 03 JHA 3312", "Z1", "P1", 260, "approved", 96, "Did not move after 10s grace warning (mock)"),
-                ("BA 02 PA 4480", "Z3", "P4", 130, "approved", 70, "Footpath parking near bus stop (mock)"),
-                ("BA 01 KHA 5521", "Z4", "P2", 140, "approved", 60, "Delivery van in no-parking zone (mock)"),
-                ("BA 04 PA 6678", "Z2", "P1", 480, "approved", 44, "Parked too long on busy curb (mock)"),
-                ("BA 01 CHA 7790", "Z1", "P1", 260, "approved", 26, "Stayed past warning countdown (mock)"),
-                ("BA 02 KHA 8814", "Z5", "P5", 890, "approved", 18, "Footpath blocked near Asan (mock)"),
-                # One cancelled (good driver who moved in time) and one rejected (false positive)
-                ("BA 01 PA 9900", "Z4", "P2", 140, "cancelled", 14, "Driver moved within 10s warning period (mock)"),
-                ("BA 04 PA 6678", "Z4", "P2", 140, "rejected", 9, "Officer rejected: passenger drop-off glitch (mock)"),
-                # Two pending violations ready for officer review on first load
-                ("BA 01 PA 1001", "Z1", "P1", 260, "pending", 0.5, "Sample pending no-parking alert (mock)"),
-                ("BA 02 CHA 2045", "Z2", "P1", 480, "pending", 0.2, "Sample pending no-parking alert (mock)"),
+                ("Ba 1 Pa 2345", "Z1", "P2", 180, "approved", 132, "Blocked entrance during rush hour (demo)"),
+                ("Ba 1 Pa 2345", "Z4", "P2", 390, "approved", 84, "Bike parked across footpath in Ason (demo)"),
+                ("Ba 1 Pa 2345", "Z3", "P4", 90, "approved", 30, "Left bike on footpath ramp (demo)"),
+                ("Ba 2 Pa 4480", "Z3", "P4", 90, "approved", 120, "Scooter blocking pedestrian walkway (demo)"),
+                ("Ba 92 Pa 6712", "Z2", "P1", 110, "approved", 110, "Stayed past warning countdown (demo)"),
+                ("Ba 92 Pa 6712", "Z4", "P2", 390, "approved", 52, "Footpath blocked near Ason chowk (demo)"),
+                ("Ba 1 Cha 5521", "Z1", "P2", 180, "approved", 96, "Car stayed inside no-parking curb (demo)"),
+                ("Bagmati 02-018 Pa 3341", "Z3", "P4", 90, "approved", 70, "Scooter on footpath (demo)"),
+                ("Ba 88 Pa 9044", "Z5", "P5", 105, "approved", 60, "Parked too long near Baneshwor crossing (demo)"),
+                ("Ba 4 Pa 6678", "Z2", "P1", 110, "approved", 44, "Repeated stop in Thamel no-parking zone (demo)"),
+                ("Ba 15 Cha 7790", "Z1", "P2", 180, "approved", 26, "Stayed past grace timer (demo)"),
+                ("Ba 74 Pa 8814", "Z4", "P2", 390, "approved", 18, "Scooter blocking footpath (demo)"),
+                ("Ba 21 Pa 9900", "Z5", "P5", 105, "cancelled", 14, "Moved within warning timer — auto-cancelled (demo)"),
+                ("Ba 4 Pa 6678", "Z1", "P2", 180, "rejected", 9, "Officer rejected: brief drop-off (demo)"),
+                ("Ba 1 Pa 2345", "Z1", "P2", 180, "pending", 0.6, "Sample pending bike alert (demo)"),
+                ("Ba 2 Pa 4480", "Z3", "P4", 90, "pending", 0.2, "Sample pending footpath blocked alert (demo)"),
             ]
 
             for plate, zcode, scode, dist_m, status, h_ago, note in history:
-                zid, ztype, ws = zone_map[zcode]
-                oid = owner_map[plate]
-                sid = spot_map[scode]
+                pkey = normalize_plate(plate)
+                oid, pdisplay = owner_map[pkey]
+                z = zone_map[zcode]
+                s = spot_map[scode]
+                s_with_dist = {**s, "distance_m": dist_m}
                 created = iso_hours_ago(h_ago)
+                date_bs = ad_to_bs_dict(created)["bs_en"]
                 prior_count = conn.execute(
-                    "SELECT COUNT(*) FROM violations WHERE plate = ? AND status = 'approved'",
-                    (plate,),
+                    "SELECT COUNT(*) FROM violations WHERE plate_key = ? AND status = 'approved'",
+                    (pkey,),
                 ).fetchone()[0]
-                sms = (
-                    f"[MOCK SMS] Park Prahari: {plate} detected in {ztype}. "
-                    f"Nearest free spot: {scode} (~{dist_m}m). / "
-                    f"कृपया तुरुन्तै सवारी सार्नुहोस्।"
+                parts = build_warning_parts(
+                    plate=pdisplay,
+                    zone_name=z["name"],
+                    zone_type=z["zone_type"],
+                    warn_seconds=z["warn_seconds"],
+                    nearest_spot=s_with_dist,
+                    repeat_count=prior_count,
+                    fine_npr=fine_npr,
                 )
                 resolved = iso_hours_ago(max(0, h_ago - 0.1)) if status in ("approved", "rejected", "cancelled") else None
                 escalated = iso_hours_ago(max(0, h_ago - 0.01)) if status in ("pending", "approved", "rejected") else None
                 conn.execute(
                     """
                     INSERT INTO violations (
-                        plate, owner_id, zone_id, zone_type, status, warn_seconds,
-                        photo_path, suggested_spot_id, suggested_distance_m,
-                        sms_preview, telegram_sent, telegram_status,
-                        repeat_count, source, note,
-                        created_at, warned_at, escalated_at, resolved_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'mock_seed', ?, 'seed', ?, ?, ?, ?, ?)
+                        plate, plate_key, owner_id, zone_id, zone_type, status, warn_seconds,
+                        fine_npr, photo_path, suggested_spot_id, suggested_distance_m,
+                        sms_preview, sms_preview_ne, sms_preview_en,
+                        telegram_sent, telegram_status, repeat_count, source, note,
+                        created_at, date_bs, warned_at, escalated_at, resolved_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'demo_seed', ?, 'seed', ?, ?, ?, ?, ?, ?)
                     """,
                     (
-                        plate,
+                        pdisplay,
+                        pkey,
                         oid,
-                        zid,
-                        ztype,
+                        z["id"],
+                        z["zone_type"],
                         status,
-                        ws,
+                        z["warn_seconds"],
+                        fine_npr,
                         None,
-                        sid,
+                        s["id"],
                         dist_m,
-                        sms,
+                        parts["bilingual"],
+                        parts["ne"],
+                        parts["en"],
                         prior_count,
                         note,
                         created,
+                        date_bs,
                         created,
                         escalated,
                         resolved,

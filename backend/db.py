@@ -11,6 +11,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from backend.services.nepal import normalize_nepali_plate
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
@@ -22,9 +24,11 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS owners (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     plate TEXT NOT NULL UNIQUE,
+    plate_key TEXT NOT NULL UNIQUE,
+    plate_ne TEXT NOT NULL DEFAULT '',
     full_name TEXT NOT NULL,
     phone TEXT NOT NULL,
-    vehicle_type TEXT NOT NULL DEFAULT 'car',
+    vehicle_type TEXT NOT NULL DEFAULT 'bike',
     telegram_chat_id TEXT,
     is_mock INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL
@@ -38,8 +42,9 @@ CREATE TABLE IF NOT EXISTS parking_spots (
     lat REAL NOT NULL,
     lng REAL NOT NULL,
     capacity INTEGER NOT NULL DEFAULT 20,
+    free_spots INTEGER NOT NULL DEFAULT 10,
     is_free INTEGER NOT NULL DEFAULT 1,
-    fee_note TEXT NOT NULL DEFAULT 'Free',
+    fee_note TEXT NOT NULL DEFAULT 'Demo rate',
     updated_at TEXT NOT NULL
 );
 
@@ -59,28 +64,35 @@ CREATE TABLE IF NOT EXISTS violations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     track_id TEXT,
     plate TEXT NOT NULL,
+    plate_key TEXT NOT NULL DEFAULT '',
     owner_id INTEGER REFERENCES owners(id) ON DELETE SET NULL,
     zone_id INTEGER NOT NULL REFERENCES zones(id) ON DELETE RESTRICT,
     zone_type TEXT NOT NULL CHECK(zone_type IN ('no_parking', 'footpath')),
     status TEXT NOT NULL CHECK(status IN ('warning', 'pending', 'approved', 'rejected', 'cancelled')),
     warn_seconds INTEGER NOT NULL DEFAULT 10,
+    fine_npr INTEGER NOT NULL DEFAULT 500,
     photo_path TEXT,
     suggested_spot_id INTEGER REFERENCES parking_spots(id) ON DELETE SET NULL,
     suggested_distance_m REAL,
     sms_preview TEXT NOT NULL DEFAULT '',
+    sms_preview_ne TEXT NOT NULL DEFAULT '',
+    sms_preview_en TEXT NOT NULL DEFAULT '',
     telegram_sent INTEGER NOT NULL DEFAULT 0,
     telegram_status TEXT NOT NULL DEFAULT 'pending',
     repeat_count INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL DEFAULT 'simulate',
     note TEXT,
     created_at TEXT NOT NULL,
+    date_bs TEXT NOT NULL DEFAULT '',
     warned_at TEXT,
     escalated_at TEXT,
     resolved_at TEXT
 );
 
+CREATE INDEX IF NOT EXISTS idx_owners_plate_key ON owners(plate_key);
 CREATE INDEX IF NOT EXISTS idx_violations_status ON violations(status);
 CREATE INDEX IF NOT EXISTS idx_violations_plate ON violations(plate);
+CREATE INDEX IF NOT EXISTS idx_violations_plate_key ON violations(plate_key);
 CREATE INDEX IF NOT EXISTS idx_violations_zone ON violations(zone_id);
 CREATE INDEX IF NOT EXISTS idx_violations_created ON violations(created_at);
 CREATE INDEX IF NOT EXISTS idx_violations_track ON violations(track_id);
@@ -118,5 +130,5 @@ def init_db(db_path: Path | None = None) -> Path:
 
 
 def normalize_plate(plate: str) -> str:
-    """Normalize plate text so 'ba 01 pa 1234' matches 'BA 01 PA 1234'."""
-    return " ".join(plate.upper().strip().split())
+    """Normalize Latin embossed or Devanagari plates for reliable DB lookup."""
+    return normalize_nepali_plate(plate)

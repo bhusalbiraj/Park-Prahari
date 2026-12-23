@@ -1,9 +1,9 @@
-"""Bilingual (Nepali + English) warning builder and Telegram Bot API sender.
+"""Polite bilingual (Nepali + English) warning builder and Telegram Bot API sender.
 
 In the UI this is presented as "SMS-ready". For the hackathon demo, warnings
 go through a Telegram Bot when TELEGRAM_BOT_TOKEN is set in .env and the owner
 has pressed Start on the bot (storing their telegram_chat_id).
-Every violation also stores the full bilingual SMS preview as a fallback.
+Every violation also stores the SMS preview text as a fallback.
 """
 
 from __future__ import annotations
@@ -14,18 +14,19 @@ from pathlib import Path
 from dotenv import load_dotenv
 import requests
 
+from backend.services.nepal import get_default_fine_npr, to_devanagari_digits
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
-
 ZONE_LABELS_EN = {
-    "no_parking": "No-Parking Zone",
-    "footpath": "Footpath Blocked (pedestrian walkway)",
+    "no_parking": "no-parking zone",
+    "footpath": "footpath (footpath blocked)",
 }
 
 ZONE_LABELS_NE = {
     "no_parking": "नो-पार्किङ क्षेत्र",
-    "footpath": "पैदल मार्ग अवरुद्ध (फुटपाथ)",
+    "footpath": "फुटपाथ (पैदल मार्ग अवरुद्ध)",
 }
 
 
@@ -39,6 +40,64 @@ def get_officer_chat_id() -> str:
     return os.getenv("OFFICER_TELEGRAM_CHAT_ID", "").strip()
 
 
+def _minutes_text(warn_seconds: int) -> tuple[str, str]:
+    """Return short, natural remaining-time strings in English and Nepali."""
+    if warn_seconds <= 0:
+        return "immediately", "तुरुन्तै"
+    if warn_seconds >= 60:
+        mins = max(1, round(warn_seconds / 60))
+        return f"{mins} min", f"{to_devanagari_digits(mins)} मिनेट"
+    # For quick demo countdowns (e.g. 10s), show seconds clearly and mention <1 min
+    return f"{warn_seconds} sec (under 1 min)", f"{to_devanagari_digits(warn_seconds)} सेकेन्ड (१ मिनेटभित्र)"
+
+
+def build_warning_parts(
+    plate: str,
+    zone_name: str,
+    zone_type: str,
+    warn_seconds: int,
+    nearest_spot: dict | None,
+    repeat_count: int = 0,
+    fine_npr: int | None = None,
+) -> dict:
+    """Build polite, short, natural Nepali and English warnings."""
+    en_zone = ZONE_LABELS_EN.get(zone_type, zone_type)
+    ne_zone = ZONE_LABELS_NE.get(zone_type, zone_type)
+    time_en, time_ne = _minutes_text(warn_seconds)
+    fine = get_default_fine_npr() if fine_npr is None else fine_npr
+
+    if nearest_spot:
+        dist = round(float(nearest_spot.get("distance_m", 0)))
+        spot_en = f"Nearest free parking: {nearest_spot['name']} (~{dist}m away)."
+        spot_ne = f"नजिकको खाली पार्किङ: {nearest_spot['name']} (~{to_devanagari_digits(dist)} मि. टाढा)।"
+    else:
+        spot_en = "Nearby listed lots are currently full."
+        spot_ne = "अहिले नजिकका सूचीकृत पार्किङ भरिएका छन्।"
+
+    msg_ne = (
+        f"नमस्ते! सवारी नं. {plate} — {zone_name} ({ne_zone}) मा देखियो। "
+        f"कृपया {time_ne} भित्र सार्नुहोस्। {spot_ne} "
+        f"(नसारेमा रु. {to_devanagari_digits(fine)} सम्म जरिवाना हुनसक्छ — डेमो दर मात्र।)"
+    )
+
+    msg_en = (
+        f"Namaste! Vehicle {plate} was spotted at {zone_name} ({en_zone}). "
+        f"Please move within {time_en}. {spot_en} "
+        f"(Placeholder demo fine: NPR {fine} — not an official rate.)"
+    )
+
+    if repeat_count > 0:
+        msg_ne += f"\nअघिल्लो स्वीकृत रेकर्ड (डेमो): {to_devanagari_digits(repeat_count)}"
+        msg_en += f"\nPrior approved records (demo): {repeat_count}"
+
+    combined = f"{msg_ne}\n\n{msg_en}\n\n[Demo prototype · SMS-ready]"
+    return {
+        "ne": msg_ne,
+        "en": msg_en,
+        "bilingual": combined,
+    }
+
+
 def build_bilingual_warning(
     plate: str,
     zone_name: str,
@@ -46,35 +105,17 @@ def build_bilingual_warning(
     warn_seconds: int,
     nearest_spot: dict | None,
     repeat_count: int = 0,
+    fine_npr: int | None = None,
 ) -> str:
-    """Build the Nepali + English SMS-ready warning text for a violation."""
-    en_zone = ZONE_LABELS_EN.get(zone_type, zone_type)
-    ne_zone = ZONE_LABELS_NE.get(zone_type, zone_type)
-
-    if nearest_spot:
-        dist = round(float(nearest_spot.get("distance_m", 0)))
-        spot_en = f"Nearest free parking: {nearest_spot['name']} (~{dist}m away)."
-        spot_ne = f"नजिकको खाली पार्किङ: {nearest_spot['name']} (~{dist} मिटर टाढा)।"
-    else:
-        spot_en = "All listed nearby parking spots are currently full."
-        spot_ne = "अहिले नजिकैका सूचीकृत सबै पार्किङ स्थानहरू भरिभराउ छन्।"
-
-    en_action = f"Please move your vehicle within {warn_seconds} seconds to avoid review."
-    ne_action = f"कृपया {warn_seconds} सेकेन्डभित्र आफ्नो सवारी सार्नुहोस्, नत्र अधिकारीलाई पठाइनेछ।"
-
-    repeat_line = ""
-    if repeat_count > 0:
-        repeat_line = f"\nPrior approved violations (mock): {repeat_count}"
-
-    return (
-        f"[Park Prahari · SMS-ready Prototype]\n"
-        f"नेपाली सूचना:\n"
-        f"सवारी नं. {plate} — {ne_zone} ({zone_name}) मा देखियो। {ne_action} {spot_ne}\n\n"
-        f"English Warning:\n"
-        f"Vehicle {plate} detected in {en_zone} ({zone_name}). {en_action} {spot_en}"
-        f"{repeat_line}\n"
-        f"(Mock prototype notice — no real challan issued)"
-    )
+    return build_warning_parts(
+        plate=plate,
+        zone_name=zone_name,
+        zone_type=zone_type,
+        warn_seconds=warn_seconds,
+        nearest_spot=nearest_spot,
+        repeat_count=repeat_count,
+        fine_npr=fine_npr,
+    )["bilingual"]
 
 
 def send_telegram_message(chat_id: str | None, text: str) -> tuple[bool, str]:
@@ -101,7 +142,7 @@ def send_telegram_message(chat_id: str | None, text: str) -> tuple[bool, str]:
 
 
 def fetch_recent_bot_chats(limit: int = 10) -> dict:
-    """Helper to list chat IDs of people who recently pressed Start on the demo bot."""
+    """List chat IDs of people who recently pressed Start on the demo bot."""
     token = get_bot_token()
     if not token:
         return {"configured": False, "chats": [], "message": "Set TELEGRAM_BOT_TOKEN in .env first."}

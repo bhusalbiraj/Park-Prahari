@@ -37,7 +37,10 @@ def get_repeat_offender_count(conn, plate: str) -> int:
     """Count previously approved violations for this vehicle plate."""
     norm = normalize_plate(plate)
     row = conn.execute(
-        "SELECT COUNT(*) FROM violations WHERE plate = ? AND status = 'approved'",
-        (norm,),
+        """
+        SELECT COUNT(*) FROM violations
+        WHERE (plate_key = ? OR plate = ?) AND status = 'approved'
+        """,
+        (norm, norm),
     ).fetchone()
     return int(row[0]) if row else 0

@@ -76,10 +76,11 @@ def update_parking_spot(spot_id: int, body: SpotStatusUpdate):
         row = conn.execute("SELECT * FROM parking_spots WHERE id = ?", (spot_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Parking spot not found")
+        new_free_spots = max(1, row["capacity"] // 3) if body.is_free else 0
         now_str = datetime.now(NPT).isoformat(timespec="seconds")
         conn.execute(
-            "UPDATE parking_spots SET is_free = ?, updated_at = ? WHERE id = ?",
-            (int(body.is_free), now_str, spot_id),
+            "UPDATE parking_spots SET is_free = ?, free_spots = ?, updated_at = ? WHERE id = ?",
+            (int(body.is_free), new_free_spots, now_str, spot_id),
         )
         conn.commit()
         updated = conn.execute("SELECT * FROM parking_spots WHERE id = ?", (spot_id,)).fetchone()
@@ -97,10 +98,11 @@ def toggle_parking_spot(spot_id: int):
         if not row:
             raise HTTPException(status_code=404, detail="Parking spot not found")
         new_free = 0 if row["is_free"] else 1
+        new_free_spots = max(1, row["capacity"] // 3) if new_free else 0
         now_str = datetime.now(NPT).isoformat(timespec="seconds")
         conn.execute(
-            "UPDATE parking_spots SET is_free = ?, updated_at = ? WHERE id = ?",
-            (new_free, now_str, spot_id),
+            "UPDATE parking_spots SET is_free = ?, free_spots = ?, updated_at = ? WHERE id = ?",
+            (new_free, new_free_spots, now_str, spot_id),
         )
         conn.commit()
         updated = conn.execute("SELECT * FROM parking_spots WHERE id = ?", (spot_id,)).fetchone()

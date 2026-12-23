@@ -10,9 +10,9 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.db import PROJECT_ROOT, get_connection, normalize_plate
+from backend.services.nepal import ad_to_bs_dict, format_plate_display, get_default_fine_npr
 from backend.services.notifications import (
-    build_bilingual_warning,
-    get_officer_chat_id,
+    build_warning_parts,
     send_telegram_message,
 )
 from backend.services.parking import find_nearest_free_spot, get_repeat_offender_count
@@ -86,6 +86,7 @@ def fetch_violation_row(conn, violation_id: int) -> dict:
                o.full_name AS owner_name,
                o.phone AS owner_phone,
                o.vehicle_type AS vehicle_type,
+               o.plate_ne AS plate_ne,
                o.telegram_chat_id AS owner_telegram_chat_id,
                z.code AS zone_code,
                z.name AS zone_name,
@@ -96,8 +97,10 @@ def fetch_violation_row(conn, violation_id: int) -> dict:
                p.name AS spot_name,
                p.address AS spot_address,
                p.is_free AS spot_is_free,
+               p.free_spots AS spot_free_spots,
                (SELECT COUNT(*) FROM violations v2
-                WHERE v2.plate = v.plate AND v2.status = 'approved') AS current_repeat_count
+                WHERE (v2.plate_key = v.plate_key AND v.plate_key != '')
+                  AND v2.status = 'approved') AS current_repeat_count
         FROM violations v
         LEFT JOIN owners o ON o.id = v.owner_id
         JOIN zones z ON z.id = v.zone_id
@@ -135,6 +138,7 @@ def list_violations(
                    o.full_name AS owner_name,
                    o.phone AS owner_phone,
                    o.vehicle_type AS vehicle_type,
+                   o.plate_ne AS plate_ne,
                    z.code AS zone_code,
                    z.name AS zone_name,
                    z.location AS zone_location,
@@ -144,8 +148,10 @@ def list_violations(
                    p.name AS spot_name,
                    p.address AS spot_address,
                    p.is_free AS spot_is_free,
+                   p.free_spots AS spot_free_spots,
                    (SELECT COUNT(*) FROM violations v2
-                    WHERE v2.plate = v.plate AND v2.status = 'approved') AS current_repeat_count
+                    WHERE (v2.plate_key = v.plate_key AND v.plate_key != '')
+                      AND v2.status = 'approved') AS current_repeat_count
             FROM violations v
             LEFT JOIN owners o ON o.id = v.owner_id
             JOIN zones z ON z.id = v.zone_id
@@ -206,7 +212,8 @@ def simulate_violation(body: SimulateViolationRequest):
 @router.post("", status_code=201)
 def create_violation(body: ViolationCreate):
     """Create a warning or immediate pending violation."""
-    plate = normalize_plate(body.plate)
+    plate_key = normalize_plate(body.plate)
+    plate_display = format_plate_display(body.plate)
     conn = get_connection()
     try:
         if body.zone_id is not None:
@@ -221,8 +228,10 @@ def create_violation(body: ViolationCreate):
         if not zone:
             raise HTTPException(status_code=404, detail="Zone not found")
 
-        owner = conn.execute("SELECT * FROM owners WHERE plate = ?", (plate,)).fetchone()
+        owner = conn.execute("SELECT * FROM owners WHERE plate_key = ?", (plate_key,)).fetchone()
         owner_id = owner["id"] if owner else None
+        if owner:
+            plate_display = owner["plate"]
 
         warn_s = body.warn_seconds if body.warn_seconds is not None else zone["warn_seconds"]
         instant = body.escalate_immediately or warn_s == 0
@@ -231,48 +240,57 @@ def create_violation(body: ViolationCreate):
         nearest = find_nearest_free_spot(conn, zone["lat"], zone["lng"])
         spot_id = nearest["id"] if nearest else None
         dist_m = nearest["distance_m"] if nearest else None
-        repeat_count = get_repeat_offender_count(conn, plate)
+        repeat_count = get_repeat_offender_count(conn, plate_key)
+        fine_npr = get_default_fine_npr()
 
         ts = now_iso()
-        sms_preview = build_bilingual_warning(
-            plate=plate,
+        bs_info = ad_to_bs_dict(ts)
+        warn_parts = build_warning_parts(
+            plate=plate_display,
             zone_name=zone["name"],
             zone_type=zone["zone_type"],
             warn_seconds=warn_s,
             nearest_spot=nearest,
             repeat_count=repeat_count,
+            fine_npr=fine_npr,
         )
 
         # Send via Telegram if configured and the owner has saved a chat_id
         target_chat_id = owner["telegram_chat_id"] if owner else None
-        tg_sent, tg_status = send_telegram_message(target_chat_id, sms_preview)
+        tg_sent, tg_status = send_telegram_message(target_chat_id, warn_parts["bilingual"])
 
         cur = conn.execute(
             """
             INSERT INTO violations (
-                track_id, plate, owner_id, zone_id, zone_type, status, warn_seconds,
-                suggested_spot_id, suggested_distance_m,
-                sms_preview, telegram_sent, telegram_status, repeat_count,
-                source, note, created_at, warned_at, escalated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                track_id, plate, plate_key, owner_id, zone_id, zone_type, status, warn_seconds,
+                fine_npr, suggested_spot_id, suggested_distance_m,
+                sms_preview, sms_preview_ne, sms_preview_en,
+                telegram_sent, telegram_status, repeat_count,
+                source, note, created_at, date_bs, warned_at, escalated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 body.track_id,
-                plate,
+                plate_display,
+                plate_key,
                 owner_id,
                 zone["id"],
                 zone["zone_type"],
                 status,
                 warn_s,
+                fine_npr,
                 spot_id,
                 dist_m,
-                sms_preview,
+                warn_parts["bilingual"],
+                warn_parts["ne"],
+                warn_parts["en"],
                 int(tg_sent),
                 tg_status,
                 repeat_count,
                 body.source,
                 body.note,
                 ts,
+                bs_info["bs_en"],
                 ts,
                 ts if instant else None,
             ),

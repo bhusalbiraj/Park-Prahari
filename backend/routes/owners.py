@@ -23,10 +23,10 @@ def list_owners():
     try:
         rows = conn.execute(
             """
-            SELECT o.id, o.plate, o.full_name, o.phone, o.vehicle_type,
+            SELECT o.id, o.plate, o.plate_key, o.plate_ne, o.full_name, o.phone, o.vehicle_type,
                    o.telegram_chat_id, o.is_mock, o.created_at,
                    (SELECT COUNT(*) FROM violations v
-                    WHERE v.plate = o.plate AND v.status = 'approved') AS approved_violations
+                    WHERE v.plate_key = o.plate_key AND v.status = 'approved') AS approved_violations
             FROM owners o
             ORDER BY o.id
             """
@@ -38,21 +38,23 @@ def list_owners():
 
 @router.get("/lookup")
 def lookup_owner(plate: str):
-    norm = normalize_plate(plate)
+    key = normalize_plate(plate)
     conn = get_connection()
     try:
-        row = conn.execute("SELECT * FROM owners WHERE plate = ?", (norm,)).fetchone()
-        repeat_count = get_repeat_offender_count(conn, norm)
+        row = conn.execute("SELECT * FROM owners WHERE plate_key = ?", (key,)).fetchone()
+        repeat_count = get_repeat_offender_count(conn, key)
         if not row:
             return {
                 "found": False,
-                "plate": norm,
+                "plate": plate,
+                "plate_key": key,
                 "owner": None,
                 "repeat_count": repeat_count,
             }
         return {
             "found": True,
-            "plate": norm,
+            "plate": row["plate"],
+            "plate_key": key,
             "owner": dict(row),
             "repeat_count": repeat_count,
         }
