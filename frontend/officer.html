@@ -64,8 +64,31 @@
         </div>
       </section>
 
-      <!-- Right: Sidebar (parking panel, telegram status, demo simulator) -->
+      <!-- Right: Sidebar (demo simulator, parking panel, telegram status) -->
       <aside style="display:flex; flex-direction:column; gap:18px;" id="sidebar-panels">
+        <div class="card" style="border-color:#e9c3b8; background:#fffaf6;">
+          <div class="card-title">
+            <span>Demo Mode: Simulate Detection</span>
+            <span class="badge badge-repeat">No video needed</span>
+          </div>
+          <label class="field" style="margin-bottom:8px;">
+            Mock Vehicle Plate
+            <select id="sim-plate-select"></select>
+          </label>
+          <label class="field" style="margin-bottom:8px;">
+            Zone
+            <select id="sim-zone-select"></select>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--ink-soft); margin-bottom:12px; cursor:pointer;">
+            <input type="checkbox" id="sim-instant-check" checked />
+            Send straight to Pending (skip 10s wait for quick demo)
+          </label>
+          <button class="btn btn-primary" style="width:100%;" id="sim-submit-btn">Simulate Detection</button>
+          <p style="margin:8px 0 0; font-size:0.76rem; color:var(--ink-muted);">
+            Ambulance Lane (Z2) always skips the warning timer.
+          </p>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span>Legal Parking Finder</span>
@@ -103,5 +126,6 @@
   <script src="js/common.js"></script>
   <script src="js/officer.js"></script>
   <script src="js/parking.js"></script>
+  <script src="js/simulate.js"></script>
 </body>
 </html>
