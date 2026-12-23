@@ -18,6 +18,8 @@ Interactive Swagger docs are also available at `http://127.0.0.1:8000/docs` when
 - `GET /api/owners` — List all mock owners with `approved_violations` count
 - `GET /api/owners/lookup?plate=BA%2001%20PA%201001` — Look up a mock owner by normalized plate
 - `PATCH /api/owners/{owner_id}/telegram` — Save `telegram_chat_id` after the user presses Start on the bot
+- `GET /api/owners/telegram/status` — Check whether `TELEGRAM_BOT_TOKEN` is set in `.env` (never leaks the token)
+- `GET /api/owners/telegram/recent-chats` — Fetch recent Telegram chat IDs that pressed Start on the bot
 
 ## Parking Spots
 - `GET /api/parking` — List all 5 Kathmandu parking spots with `is_free` status

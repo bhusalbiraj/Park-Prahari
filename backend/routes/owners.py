@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.db import get_connection, normalize_plate
+from backend.services.notifications import fetch_recent_bot_chats, get_bot_token
 from backend.services.parking import get_repeat_offender_count
 
 router = APIRouter(prefix="/api/owners", tags=["owners"])
@@ -57,6 +58,21 @@ def lookup_owner(plate: str):
         }
     finally:
         conn.close()
+
+
+@router.get("/telegram/status")
+def telegram_status():
+    """Check if TELEGRAM_BOT_TOKEN is configured (never returns the token itself)."""
+    return {
+        "configured": bool(get_bot_token()),
+        "label": "SMS-ready (Telegram demo bot)",
+    }
+
+
+@router.get("/telegram/recent-chats")
+def telegram_recent_chats():
+    """List recent chat IDs that pressed Start on the demo bot."""
+    return fetch_recent_bot_chats()
 
 
 @router.patch("/{owner_id}/telegram")

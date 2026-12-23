@@ -10,6 +10,11 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.db import PROJECT_ROOT, get_connection, normalize_plate
+from backend.services.notifications import (
+    build_bilingual_warning,
+    get_officer_chat_id,
+    send_telegram_message,
+)
 from backend.services.parking import find_nearest_free_spot, get_repeat_offender_count
 
 router = APIRouter(prefix="/api/violations", tags=["violations"])
@@ -163,17 +168,27 @@ def create_violation(body: ViolationCreate):
         repeat_count = get_repeat_offender_count(conn, plate)
 
         ts = now_iso()
-        if nearest:
-            spot_en = f"Nearest free parking: {nearest['name']} (~{round(dist_m)}m)."
-            spot_ne = f"नजिकको खाली पार्किङ: {nearest['name']} (~{round(dist_m)} मि)."
-        else:
-            spot_en = "No free legal parking spot nearby right now."
-            spot_ne = "अहिले नजिकै खाली पार्किङ उपलब्ध छैन।"
-
-        sms_preview = (
-            f"[MOCK SMS] Park Prahari: {plate} in {zone['zone_type']} ({zone['name']}). "
-            f"{spot_en} / कृपया तुरुन्तै सवारी सार्नुहोस्। {spot_ne}"
+        sms_preview = build_bilingual_warning(
+            plate=plate,
+            zone_name=zone["name"],
+            zone_type=zone["zone_type"],
+            warn_seconds=warn_s,
+            nearest_spot=nearest,
+            repeat_count=repeat_count,
         )
+
+        # Send via Telegram if configured (owner chat_id, or officer chat_id for ambulance lane)
+        target_chat_id = owner["telegram_chat_id"] if owner else None
+        tg_sent, tg_status = send_telegram_message(target_chat_id, sms_preview)
+        if is_ambulance:
+            officer_chat = get_officer_chat_id()
+            if officer_chat and officer_chat != (target_chat_id or ""):
+                off_sent, off_status = send_telegram_message(
+                    officer_chat,
+                    f"URGENT OFFICER ALERT\n{sms_preview}",
+                )
+                if off_sent and not tg_sent:
+                    tg_sent, tg_status = True, f"sent_officer ({off_status})"
 
         cur = conn.execute(
             """
@@ -182,7 +197,7 @@ def create_violation(body: ViolationCreate):
                 suggested_spot_id, suggested_distance_m,
                 sms_preview, telegram_sent, telegram_status, repeat_count,
                 source, note, created_at, warned_at, escalated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'not_configured', ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 body.track_id,
@@ -195,6 +210,8 @@ def create_violation(body: ViolationCreate):
                 spot_id,
                 dist_m,
                 sms_preview,
+                int(tg_sent),
+                tg_status,
                 repeat_count,
                 body.source,
                 body.note,
