@@ -64,8 +64,25 @@
         </div>
       </section>
 
-      <!-- Right: Sidebar (parking panel & demo simulator will be wired cleanly here) -->
+      <!-- Right: Sidebar (parking panel, telegram status, demo simulator) -->
       <aside style="display:flex; flex-direction:column; gap:18px;" id="sidebar-panels">
+        <div class="card">
+          <div class="card-title">
+            <span>Legal Parking Finder</span>
+            <span class="badge badge-free">Kathmandu</span>
+          </div>
+          <label class="field" style="margin-bottom:8px;">
+            Preview nearest FREE spot from zone
+            <select id="finder-zone-select"></select>
+          </label>
+          <div id="nearest-result" style="font-size:0.84rem; background:var(--emerald-soft); border:1px solid #bde0d1; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
+            Checking spots...
+          </div>
+          <div id="parking-list" class="parking-list">
+            <div style="font-size:0.84rem; color:var(--ink-muted);">Loading parking spots...</div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span>SMS-ready (Telegram Demo)</span>
@@ -85,5 +102,6 @@
 
   <script src="js/common.js"></script>
   <script src="js/officer.js"></script>
+  <script src="js/parking.js"></script>
 </body>
 </html>
