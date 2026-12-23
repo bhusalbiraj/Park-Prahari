@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 9: Officer dashboard
+Step 10: Parking panel and demo flip button
 
 ## Checklist
 
@@ -38,7 +38,9 @@ Step 9: Officer dashboard
   - [x] Added `backend/services/notifications.py` with bilingual Nepali + English warnings and Telegram Bot API sender
   - [x] Added `/api/owners/telegram/status` and `/api/owners/telegram/recent-chats` helpers
   - [x] Saved SMS preview fallback on every violation and tested graceful fallback without token
-- [ ] **9. Officer dashboard**
+- [x] **9. Officer dashboard**
+  - [x] Built shared Kathmandu-inspired stylesheet `frontend/css/styles.css` and `frontend/js/common.js`
+  - [x] Built `frontend/officer.html` + `frontend/js/officer.js` with pending queue, ambulance priority, repeat offender badges, Nepali/English SMS preview, Approve/Reject, and 5s auto-refresh
 - [ ] **10. Parking panel and demo flip button**
 - [ ] **11. Heatmap and weekly report page**
 - [ ] **12. Landing page and design polish**
