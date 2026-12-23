@@ -41,6 +41,46 @@ class ViolationAction(BaseModel):
     note: str | None = None
 
 
+class SimulateViolationRequest(BaseModel):
+    plate: str = Field(default="BA 01 PA 1001", min_length=2, max_length=32)
+    zone_code: str = Field(default="Z1")
+    escalate_immediately: bool = False
+    note: str | None = "Simulated via Demo Mode button (mock)"
+
+
+def _save_mock_snapshot(violation_id: int, plate: str, zone_code: str, zone_type: str) -> str | None:
+    """Generate a simple labeled mock photo so UI demo detections show photo proof."""
+    try:
+        import cv2
+        import numpy as np
+
+        UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+        img = np.full((320, 560, 3), (34, 42, 54), dtype=np.uint8)
+        color = (45, 45, 220) if zone_type == "ambulance_lane" else (
+            (180, 90, 210) if zone_type == "footpath" else (0, 155, 235)
+        )
+        # Road/zone strip
+        cv2.rectangle(img, (24, 210), (536, 294), color, -1)
+        # Simple vehicle silhouette
+        cv2.rectangle(img, (150, 118), (410, 250), (225, 220, 210), -1)
+        cv2.rectangle(img, (150, 118), (410, 250), (30, 35, 45), 3)
+        cv2.rectangle(img, (195, 134), (365, 178), (65, 90, 120), -1)
+        # Mock plate box
+        cv2.rectangle(img, (200, 206), (360, 238), (255, 248, 225), -1)
+        cv2.rectangle(img, (200, 206), (360, 238), (20, 20, 20), 2)
+        cv2.putText(img, plate, (210, 228), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (15, 15, 15), 2, cv2.LINE_AA)
+        # Header banner
+        cv2.rectangle(img, (0, 0), (560, 36), (18, 24, 34), -1)
+        header = f"DEMO SNAPSHOT | {zone_code} ({zone_type.upper()}) | MOCK DATA"
+        cv2.putText(img, header, (12, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+
+        fname = f"sim_v{violation_id}_{uuid.uuid4().hex[:6]}.jpg"
+        cv2.imwrite(str(UPLOADS_DIR / fname), img, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+        return f"/uploads/{fname}"
+    except Exception:
+        return None
+
+
 def fetch_violation_row(conn, violation_id: int) -> dict:
     row = conn.execute(
         """
@@ -132,6 +172,39 @@ def get_violation(violation_id: int):
         return fetch_violation_row(conn, violation_id)
     finally:
         conn.close()
+
+
+@router.post("/simulate", status_code=201)
+def simulate_violation(body: SimulateViolationRequest):
+    """Demo Mode helper: create a violation with a generated mock photo in one click."""
+    created = create_violation(
+        ViolationCreate(
+            plate=body.plate,
+            zone_code=body.zone_code,
+            track_id=f"ui-sim-{uuid.uuid4().hex[:6]}",
+            source="simulate",
+            note=body.note,
+            escalate_immediately=body.escalate_immediately,
+        )
+    )
+    photo_url = _save_mock_snapshot(
+        created["id"],
+        created["plate"],
+        created["zone_code"],
+        created["zone_type"],
+    )
+    if photo_url:
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE violations SET photo_path = ? WHERE id = ?",
+                (photo_url, created["id"]),
+            )
+            conn.commit()
+            return fetch_violation_row(conn, created["id"])
+        finally:
+            conn.close()
+    return created
 
 
 @router.post("", status_code=201)

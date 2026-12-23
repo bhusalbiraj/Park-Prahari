@@ -31,6 +31,7 @@ Interactive Swagger docs are also available at `http://127.0.0.1:8000/docs` when
 - `GET /api/violations?status=pending&zone_type=footpath&limit=100` — List violations (urgent `ambulance_lane` pending items sorted first)
 - `GET /api/violations/{id}` — Get a single violation with owner, zone, and suggested spot details
 - `POST /api/violations` — Create a warning (or instant pending alert if `ambulance_lane` or `escalate_immediately: true`)
+- `POST /api/violations/simulate` — Demo mode shortcut: create a violation with a generated mock JPEG photo snapshot
 - `POST /api/violations/{id}/escalate` — Move a `warning` into `pending`
 - `POST /api/violations/{id}/approve` — Officer approves violation (updates repeat count, heatmap, report)
 - `POST /api/violations/{id}/reject` — Officer rejects violation
