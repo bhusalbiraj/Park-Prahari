@@ -1,0 +1,122 @@
+"""SQLite database helper for Park Prahari.
+
+All records stored here are mock data for the hackathon prototype.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_ROOT / ".env")
+
+DEFAULT_DB_PATH = PROJECT_ROOT / os.getenv("DB_PATH", "data/park_prahari.db")
+
+SCHEMA_SQL = """
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS owners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    plate TEXT NOT NULL UNIQUE,
+    full_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    vehicle_type TEXT NOT NULL DEFAULT 'car',
+    telegram_chat_id TEXT,
+    is_mock INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS parking_spots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    address TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    capacity INTEGER NOT NULL DEFAULT 20,
+    is_free INTEGER NOT NULL DEFAULT 1,
+    fee_note TEXT NOT NULL DEFAULT 'Free',
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS zones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    location TEXT NOT NULL,
+    zone_type TEXT NOT NULL CHECK(zone_type IN ('no_parking', 'footpath', 'ambulance_lane')),
+    warn_seconds INTEGER NOT NULL DEFAULT 10,
+    lat REAL NOT NULL,
+    lng REAL NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS violations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track_id TEXT,
+    plate TEXT NOT NULL,
+    owner_id INTEGER REFERENCES owners(id) ON DELETE SET NULL,
+    zone_id INTEGER NOT NULL REFERENCES zones(id) ON DELETE RESTRICT,
+    zone_type TEXT NOT NULL CHECK(zone_type IN ('no_parking', 'footpath', 'ambulance_lane')),
+    status TEXT NOT NULL CHECK(status IN ('warning', 'pending', 'approved', 'rejected', 'cancelled')),
+    warn_seconds INTEGER NOT NULL DEFAULT 10,
+    photo_path TEXT,
+    suggested_spot_id INTEGER REFERENCES parking_spots(id) ON DELETE SET NULL,
+    suggested_distance_m REAL,
+    sms_preview TEXT NOT NULL DEFAULT '',
+    telegram_sent INTEGER NOT NULL DEFAULT 0,
+    telegram_status TEXT NOT NULL DEFAULT 'pending',
+    repeat_count INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'simulate',
+    note TEXT,
+    created_at TEXT NOT NULL,
+    warned_at TEXT,
+    escalated_at TEXT,
+    resolved_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_violations_status ON violations(status);
+CREATE INDEX IF NOT EXISTS idx_violations_plate ON violations(plate);
+CREATE INDEX IF NOT EXISTS idx_violations_zone ON violations(zone_id);
+CREATE INDEX IF NOT EXISTS idx_violations_created ON violations(created_at);
+CREATE INDEX IF NOT EXISTS idx_violations_track ON violations(track_id);
+"""
+
+
+def get_db_path() -> Path:
+    raw = os.getenv("DB_PATH")
+    if raw:
+        p = Path(raw)
+        return p if p.is_absolute() else PROJECT_ROOT / p
+    return DEFAULT_DB_PATH
+
+
+def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
+    """Open a SQLite connection that returns dict-like rows."""
+    target = db_path or get_db_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(target), timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+
+def init_db(db_path: Path | None = None) -> Path:
+    """Create all tables if they don't already exist."""
+    target = db_path or get_db_path()
+    conn = get_connection(target)
+    try:
+        conn.executescript(SCHEMA_SQL)
+        conn.commit()
+    finally:
+        conn.close()
+    return target
+
+
+def normalize_plate(plate: str) -> str:
+    """Normalize plate text so 'ba 01 pa 1234' matches 'BA 01 PA 1234'."""
+    return " ".join(plate.upper().strip().split())
