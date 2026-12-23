@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 11: Heatmap and weekly report page
+Step 12: Landing page and design polish
 
 ## Checklist
 
@@ -43,7 +43,9 @@ Step 11: Heatmap and weekly report page
   - [x] Built `frontend/officer.html` + `frontend/js/officer.js` with pending queue, ambulance priority, repeat offender badges, Nepali/English SMS preview, Approve/Reject, and 5s auto-refresh
 - [x] **10. Parking panel and demo flip button**
   - [x] Added `frontend/js/parking.js` with live Kathmandu parking spot list, nearest-free preview dropdown, and demo Flip Free/Full buttons
-- [ ] **11. Heatmap and weekly report page**
+- [x] **11. Heatmap and weekly report page**
+  - [x] Built `frontend/heatmap.html` + `frontend/js/heatmap.js` using Leaflet.js + `leaflet.heat` with zone & parking pins
+  - [x] Built `frontend/report.html` + `frontend/js/report.js` with 7-day breakdown, bar charts, repeat offenders, takeaways, and print/PDF support
 - [ ] **12. Landing page and design polish**
 - [ ] **13. Demo mode, simulate-detection button, README + demo script, final test**
 
