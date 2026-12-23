@@ -4,57 +4,72 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hotspot Heatmap — Park Prahari</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 </head>
 <body>
-  <div class="mock-banner">
-    <strong>Prototype - mock data</strong> · Kathmandu coordinates and violation counts shown here are simulated for planning demos.
+  <div class="demo-ribbon">
+    <span class="dot"></span>
+    <span data-i18n="demo_badge">Demo prototype · mock data</span>
+    <span class="ribbon-sep">•</span>
+    <span id="header-date-bs">AD / BS date loading...</span>
   </div>
+  <div class="dhaka-strip" aria-hidden="true"></div>
 
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <span class="brand-mark">PP</span>
-        <span>Park Prahari</span>
+        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <span class="brand-text">
+          <strong>Park Prahari</strong>
+          <small>पार्क प्रहरी</small>
+        </span>
       </a>
       <nav class="nav-links">
-        <a href="index.html">Home</a>
-        <a href="officer.html">Officer Dashboard</a>
-        <a href="heatmap.html" class="active">Heatmap</a>
-        <a href="report.html">Weekly Report</a>
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
+        <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" class="active" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
       </nav>
-      <span class="mock-pill">Prototype - mock data</span>
+      <div class="nav-right">
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
+          <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="container">
     <div class="page-head">
       <div>
-        <h1>Kathmandu Violation Heatmap</h1>
-        <p>Live density of pending and approved violations alongside legal parking spots (auto-updates when officers approve).</p>
+        <span class="eyebrow-tag">Ason · New Road · Thamel · Putalisadak · Baneshwor · Lagankhel</span>
+        <h1 data-i18n="hm_title">Kathmandu Hotspot Heatmap</h1>
+        <p data-i18n="hm_sub">Demo no-parking and footpath hotspots paired with nearby Kathmandu parking places.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn btn-secondary btn-sm" id="heatmap-refresh-btn">Refresh map</button>
-        <a class="btn btn-primary btn-sm" href="report.html">View Weekly Report</a>
+        <button class="btn btn-secondary btn-sm" id="heatmap-refresh-btn" data-i18n="refresh_now">Refresh</button>
+        <a class="btn btn-primary btn-sm" href="report.html" data-i18n="nav_report">Weekly Report</a>
       </div>
     </div>
 
     <div class="card" style="padding:14px; margin-bottom:20px;">
       <div id="map"></div>
-      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; font-size:0.82rem; color:var(--ink-soft);">
-        <span><strong>Legend:</strong></span>
-        <span>● <span style="color:#d99116; font-weight:700;">Gold</span> No-Parking</span>
-        <span>● <span style="color:#9e1b32; font-weight:700;">Crimson</span> Footpath Blocked</span>
-        <span>● <span style="color:#1f7a5a; font-weight:700;">Green P</span> Free Parking</span>
-        <span>● <span style="color:#b44027; font-weight:700;">Brick P</span> Full Parking</span>
+      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; font-size:0.82rem; color:var(--ink-soft); align-items:center;">
+        <strong>Legend:</strong>
+        <span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#d99116;margin-right:4px;"></span>No-Parking</span>
+        <span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#9e1b32;margin-right:4px;"></span>Footpath Blocked (पैदल मार्ग अवरुद्ध)</span>
+        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#143a6b;color:#fff;font-weight:800;font-size:10px;border:1px solid #f2b632;margin-right:4px;">P</span>Free Parking (shows open spots)</span>
+        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#8b2635;color:#fff;font-weight:800;font-size:10px;border:1px solid #f2b632;margin-right:4px;">P</span>Full Parking</span>
       </div>
     </div>
 
     <section class="card">
       <div class="card-title">
-        <span>Zone Hotspot Ranking</span>
-        <span class="mock-pill">Approved + Pending</span>
+        <span>Kathmandu Valley Hotspot Ranking</span>
+        <span class="demo-pill">Demo coordinates</span>
       </div>
       <div class="table-wrap">
         <table>
@@ -66,7 +81,7 @@
               <th>Approved</th>
               <th>Pending</th>
               <th>Auto-Cancelled</th>
-              <th>Heat Weight</th>
+              <th>Weight</th>
             </tr>
           </thead>
           <tbody id="hotspot-table-body">
@@ -78,11 +93,12 @@
   </main>
 
   <footer class="site-footer">
-    Park Prahari · Plan with Data · Prototype - mock data (Nepal E-Governance Hackathon)
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
   </footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
   <script src="js/heatmap.js"></script>
 </body>

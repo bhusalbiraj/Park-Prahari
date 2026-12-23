@@ -3,8 +3,10 @@
 async function loadWeeklyReport() {
   try {
     const r = await PP.api("/api/report/weekly");
+    const cfg = await PP.api("/api/config").catch(() => null);
+    const bsStr = cfg ? ` · ${cfg.date_bs.bs_en} BS` : "";
     document.getElementById("report-meta").textContent =
-      `Window: last ${r.window_days} days · Generated ${PP.formatTime(r.generated_at)} (mock data)`;
+      `Window: last ${r.window_days} days · Generated ${PP.formatTime(r.generated_at)} AD${bsStr} · Placeholder fine: NPR ${cfg ? cfg.default_fine_npr : 500} (demo)`;
 
     document.getElementById("r-total").textContent = r.totals.total;
     document.getElementById("r-approved").textContent = r.totals.approved;

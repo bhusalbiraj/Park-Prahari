@@ -4,52 +4,67 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Officer Dashboard — Park Prahari</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="mock-banner">
-    <strong>Prototype - mock data</strong> · All vehicles, owners, phone numbers, and alerts are simulated for hackathon demo.
+  <div class="demo-ribbon">
+    <span class="dot"></span>
+    <span data-i18n="demo_badge">Demo prototype · mock data</span>
+    <span class="ribbon-sep">•</span>
+    <span id="header-date-bs">AD / BS date loading...</span>
   </div>
+  <div class="dhaka-strip" aria-hidden="true"></div>
 
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <span class="brand-mark">PP</span>
-        <span>Park Prahari</span>
+        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <span class="brand-text">
+          <strong>Park Prahari</strong>
+          <small>पार्क प्रहरी</small>
+        </span>
       </a>
       <nav class="nav-links">
-        <a href="index.html">Home</a>
-        <a href="officer.html" class="active">Officer Dashboard</a>
-        <a href="heatmap.html">Heatmap</a>
-        <a href="report.html">Weekly Report</a>
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
+        <a href="officer.html" class="active" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
       </nav>
-      <span class="mock-pill">Prototype - mock data</span>
+      <div class="nav-right">
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
+          <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="container">
     <div class="page-head">
       <div>
-        <h1>Officer Review Dashboard</h1>
-        <p>Human-in-the-loop review queue · Auto-refreshes every 5 seconds · SMS-ready alerts (Telegram demo)</p>
+        <span class="eyebrow-tag" data-i18n="fine_note">Placeholder fine rate (demo only, not official)</span>
+        <h1 data-i18n="officer_title">Officer Review Dashboard</h1>
+        <p data-i18n="officer_sub">Review photo proof, repeat history, and send fair decisions · Auto-refreshes every 5s</p>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <span id="refresh-status" class="mock-pill" style="background:#e9f2fb; color:#1c5b99; border-color:#c2dbf5;">Live · 5s sync</span>
-        <button class="btn btn-secondary btn-sm" id="manual-refresh-btn">Refresh now</button>
+        <span id="refresh-status" class="badge badge-info">Live · 5s sync</span>
+        <button class="btn btn-secondary btn-sm" id="manual-refresh-btn" data-i18n="refresh_now">Refresh</button>
+        <a class="btn btn-primary btn-sm" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
       </div>
     </div>
 
     <section class="stats-grid" id="stats-grid">
-      <div class="stat-card"><div class="stat-label">Pending Review</div><div class="stat-value" id="stat-pending">—</div></div>
-      <div class="stat-card"><div class="stat-label">Footpath Blocked</div><div class="stat-value" id="stat-urgent">—</div></div>
-      <div class="stat-card"><div class="stat-label">Active Warnings</div><div class="stat-value" id="stat-warning">—</div></div>
-      <div class="stat-card"><div class="stat-label">Auto-Cancelled</div><div class="stat-value" id="stat-cancelled">—</div></div>
-      <div class="stat-card"><div class="stat-label">Approved</div><div class="stat-value" id="stat-approved">—</div></div>
-      <div class="stat-card"><div class="stat-label">Free Parking Lots</div><div class="stat-value" id="stat-free-lots">—</div></div>
+      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="stat-pending">—</div></div>
+      <div class="stat-card crimson-top"><div class="stat-label" data-i18n="stat_footpath">Footpath Blocked</div><div class="stat-value" id="stat-footpath">—</div></div>
+      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_warning">Active Warnings</div><div class="stat-value" id="stat-warning">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="stat-cancelled">—</div></div>
+      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="stat-approved">—</div></div>
+      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_free_lots">Free Parking Spots</div><div class="stat-value" id="stat-free-lots">—</div></div>
     </section>
 
     <div class="dashboard-layout">
-      <!-- Left: Violation review queue -->
       <section>
         <div class="tab-bar" id="status-tabs">
           <button class="tab-btn active" data-status="pending">Pending</button>
@@ -64,12 +79,11 @@
         </div>
       </section>
 
-      <!-- Right: Sidebar (demo simulator, parking panel, telegram status) -->
-      <aside style="display:flex; flex-direction:column; gap:18px;" id="sidebar-panels">
-        <div class="card" style="border-color:#e9c3b8; background:#fffaf6;">
+      <aside style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card" style="border-top:4px solid var(--crimson);">
           <div class="card-title">
-            <span>Demo Mode: Simulate Detection</span>
-            <span class="badge badge-repeat">No video needed</span>
+            <span>Demo: Simulate Detection</span>
+            <span class="badge badge-info">No video needed</span>
           </div>
           <label class="field" style="margin-bottom:8px;">
             Mock Vehicle Plate
@@ -79,26 +93,23 @@
             Zone
             <select id="sim-zone-select"></select>
           </label>
-          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--ink-soft); margin-bottom:12px; cursor:pointer;">
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.81rem; color:var(--ink-soft); margin-bottom:12px; cursor:pointer;">
             <input type="checkbox" id="sim-instant-check" checked />
             Send straight to Pending (skip 10s wait for quick demo)
           </label>
           <button class="btn btn-primary" style="width:100%;" id="sim-submit-btn">Simulate Detection</button>
-          <p style="margin:8px 0 0; font-size:0.76rem; color:var(--ink-muted);">
-            Uncheck to test the warn-first timer and auto-cancel flow.
-          </p>
         </div>
 
-        <div class="card">
+        <div class="card" style="border-top:4px solid var(--himal);">
           <div class="card-title">
-            <span>Legal Parking Finder</span>
-            <span class="badge badge-free">Kathmandu</span>
+            <span>Kathmandu Parking (Demo)</span>
+            <span class="badge badge-free">7 lots</span>
           </div>
           <label class="field" style="margin-bottom:8px;">
-            Preview nearest FREE spot from zone
+            Distance from zone
             <select id="finder-zone-select"></select>
           </label>
-          <div id="nearest-result" style="font-size:0.84rem; background:var(--emerald-soft); border:1px solid #bde0d1; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
+          <div id="nearest-result" style="font-size:0.83rem; background:var(--emerald-soft); border:1px solid #b4dfc9; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
             Checking spots...
           </div>
           <div id="parking-list" class="parking-list">
@@ -111,8 +122,8 @@
             <span>SMS-ready (Telegram Demo)</span>
             <span id="tg-badge" class="badge badge-warning">Checking...</span>
           </div>
-          <p style="margin:0; font-size:0.84rem; color:var(--ink-soft);" id="tg-note">
-            Every violation saves a Nepali + English SMS preview. Add <code>TELEGRAM_BOT_TOKEN</code> in <code>.env</code> to deliver live Telegram alerts.
+          <p style="margin:0; font-size:0.83rem; color:var(--ink-soft);" id="tg-note">
+            Every violation saves a Nepali + English SMS preview. Add <code>TELEGRAM_BOT_TOKEN</code> in <code>.env</code> for live Telegram delivery.
           </p>
         </div>
       </aside>
@@ -120,9 +131,10 @@
   </main>
 
   <footer class="site-footer">
-    Park Prahari · Warn first, fine only when it's fair · Prototype - mock data (Nepal E-Governance Hackathon)
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
   </footer>
 
+  <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
   <script src="js/officer.js"></script>
   <script src="js/parking.js"></script>

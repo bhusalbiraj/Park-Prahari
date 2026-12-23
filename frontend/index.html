@@ -4,136 +4,166 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Park Prahari — Warn first, fine only when it's fair</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="mock-banner">
-    <strong>Prototype - mock data</strong> · Nepal E-Governance Hackathon prototype. All owners, phone numbers, and vehicle records are fake.
+  <div class="demo-ribbon">
+    <span class="dot"></span>
+    <span data-i18n="demo_badge">Demo prototype · mock data</span>
+    <span class="ribbon-sep">•</span>
+    <span id="header-date-bs">AD / BS date loading...</span>
   </div>
+  <div class="dhaka-strip" aria-hidden="true"></div>
 
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <span class="brand-mark">PP</span>
-        <span>Park Prahari</span>
+        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <span class="brand-text">
+          <strong>Park Prahari</strong>
+          <small>पार्क प्रहरी</small>
+        </span>
       </a>
       <nav class="nav-links">
-        <a href="index.html" class="active">Home</a>
-        <a href="officer.html">Officer Dashboard</a>
-        <a href="heatmap.html">Heatmap</a>
-        <a href="report.html">Weekly Report</a>
+        <a href="index.html" class="active" data-i18n="nav_home">Home</a>
+        <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
+        <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
       </nav>
-      <span class="mock-pill">Prototype - mock data</span>
+      <div class="nav-right">
+        <div class="lang-toggle" role="group" aria-label="Language switch">
+          <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
+          <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="container">
-    <section class="hero">
-      <div class="hero-eyebrow">Nepal E-Governance Prototype · Kathmandu</div>
-      <h1>Park Prahari</h1>
-      <div class="tagline">Warn first, fine only when it's fair</div>
-      <p class="lead">
-        AI-powered parking enforcement that detects illegal parking and footpath obstruction
-        in Kathmandu — then gives drivers a fair Nepali + English warning
-        pointing to the nearest <strong>free</strong> legal parking lot before escalating
-        to a traffic officer for human review.
-      </p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="officer.html">Open Officer Dashboard</a>
-        <a class="btn btn-secondary" href="heatmap.html">Explore Hotspot Heatmap</a>
-        <a class="btn btn-secondary" href="report.html">Weekly Municipality Report</a>
+    <section class="hero-split">
+      <div>
+        <div class="hero-brand-row">
+          <img src="assets/logo.png" alt="Park Prahari logo" class="hero-logo" />
+          <span class="eyebrow-tag" data-i18n="hero_eyebrow">Nepal E-Governance Prototype · Kathmandu</span>
+        </div>
+        <h1>Park Prahari</h1>
+        <div class="hero-tagline" data-i18n="brand_tagline">Warn first, fine only when it's fair</div>
+        <p class="hero-lead" data-i18n="hero_lead">
+          Smart parking help for Kathmandu. We spot vehicles in no-parking zones or blocking footpaths,
+          send a polite Nepali + English warning with the nearest open parking spot, and only ask an
+          officer to review if the vehicle doesn't move.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
+          <a class="btn btn-himal" href="officer.html" data-i18n="cta_officer">Officer Dashboard</a>
+          <a class="btn btn-secondary" href="heatmap.html" data-i18n="cta_heatmap">Hotspot Map</a>
+        </div>
       </div>
+
+      <!-- Live-looking demo alert card -->
+      <aside class="hero-demo-card" aria-label="Sample warning preview">
+        <div class="hero-demo-top">
+          <span><span class="pulse-dot"></span>LIVE PREVIEW (DEMO)</span>
+          <span>Z3 · Putalisadak</span>
+        </div>
+        <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+          <span class="plate-chip">Ba 2 Pa 4480</span>
+          <span class="plate-chip ne">बा २ प ४४८०</span>
+          <span class="badge badge-footpath">🛵 Footpath Blocked</span>
+        </div>
+        <div class="demo-alert-box">
+          <strong style="color:#f7cf6c;">नेपाली चेतावनी · SMS-ready</strong>
+          <p>नमस्ते! सवारी नं. बा २ प ४४८० — पुतलीसडक (पैदल मार्ग अवरुद्ध) मा देखियो। कृपया सार्नुहोस्। नजिकको खाली पार्किङ: Putalisadak Parking (~८८ मि.)।</p>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:#d8e2ee;">
+          <span>Warn-first countdown</span>
+          <span>Auto-cancels if moved</span>
+        </div>
+        <div class="demo-timer-bar"><div class="demo-timer-fill"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:#b9c8dc;">
+          <span>Placeholder fine: <strong style="color:#fff;">NPR 500</strong> (demo)</span>
+          <span>Human review required</span>
+        </div>
+      </aside>
     </section>
 
     <section class="stats-grid" aria-label="Live prototype summary">
-      <div class="stat-card"><div class="stat-label">Pending Officer Review</div><div class="stat-value" id="h-pending">—</div></div>
-      <div class="stat-card"><div class="stat-label">Footpath Blocked</div><div class="stat-value" id="h-urgent">—</div></div>
-      <div class="stat-card"><div class="stat-label">Auto-Cancelled (Fair)</div><div class="stat-value" id="h-cancelled">—</div></div>
-      <div class="stat-card"><div class="stat-label">Free Legal Lots</div><div class="stat-value" id="h-free">—</div></div>
-    </section>
-
-    <section class="card" style="margin-bottom:24px;">
-      <div class="card-title"><span>The Problem in Kathmandu</span></div>
-      <p style="margin:0; color:var(--ink-soft); font-size:0.96rem;">
-        Narrow streets, busy market hubs like New Road and Asan, and scarce curbside information
-        push drivers to stop in no-parking zones and on pedestrian footpaths. Purely punitive ticketing frustrates citizens who simply did not know where
-        the nearest open lot was, while manual patrolling leaves chronic hotspots unmeasured.
-      </p>
+      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="h-pending">—</div></div>
+      <div class="stat-card crimson-top"><div class="stat-label" data-i18n="stat_footpath">Footpath Blocked</div><div class="stat-value" id="h-footpath">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="h-cancelled">—</div></div>
+      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_free_lots">Free Parking Spots</div><div class="stat-value" id="h-free">—</div></div>
     </section>
 
     <section class="goals-grid">
       <article class="goal-card">
         <div class="goal-num">Goal 01</div>
-        <h3>Enforce Fairly</h3>
-        <p>
-          Normal no-parking and footpath detections trigger a configurable countdown (default 10s).
-          If the driver leaves in time, the violation auto-cancels. Only human officers approve or reject.
-        </p>
+        <h3 data-i18n="goal_1_title">Enforce Fairly</h3>
+        <p data-i18n="goal_1_body">Drivers get a grace countdown first. If they move in time, the alert auto-cancels. A real officer always reviews before any action.</p>
       </article>
       <article class="goal-card">
         <div class="goal-num">Goal 02</div>
-        <h3>Guide Smartly</h3>
-        <p>
-          Every bilingual (Nepali + English) warning points the driver to the nearest <strong>free</strong>
-          legal parking spot in Kathmandu by distance — not a full lot.
-        </p>
+        <h3 data-i18n="goal_2_title">Guide Smartly</h3>
+        <p data-i18n="goal_2_body">Every warning points to the nearest free parking spot in Kathmandu with walking distance — never sending drivers to a full lot.</p>
       </article>
       <article class="goal-card">
         <div class="goal-num">Goal 03</div>
-        <h3>Plan with Data</h3>
-        <p>
-          Confirmed violations feed a live Leaflet hotspot heatmap and a 7-day municipality report,
-          showing where to add footpath bollards, signage, or new parking capacity.
-        </p>
+        <h3 data-i18n="goal_3_title">Plan with Data</h3>
+        <p data-i18n="goal_3_body">Confirmed reports build a Kathmandu hotspot heatmap and weekly summary so municipalities know where to add bollards or parking.</p>
       </article>
     </section>
 
-    <section class="card" style="margin-bottom:24px;">
-      <div class="card-title"><span>Three Enforcement Modes</span></div>
+    <section class="card" style="margin-bottom:22px;">
+      <div class="card-title">
+        <span>Two Zone Modes Built for Kathmandu</span>
+        <span class="demo-pill" data-i18n="fine_note">Placeholder fine rate (demo only, not official)</span>
+      </div>
       <div class="goals-grid" style="margin-bottom:0;">
-        <div style="background:var(--marigold-soft); border:1px solid #f0d09c; border-radius:var(--radius-sm); padding:14px;">
-          <span class="badge badge-no_parking">No-Parking · 10s Grace</span>
+        <div style="background:var(--gold-soft); border:1px solid #f2d594; border-radius:var(--radius-sm); padding:15px;">
+          <span class="badge badge-no_parking">No-Parking · नो-पार्किङ</span>
           <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
-            Standard curbside restriction with warn-first timer and nearest open parking suggestion.
+            Busy curbs in New Road, Thamel, and New Baneshwor with a warn-first timer and nearest open parking suggestion.
           </p>
         </div>
-        <div style="background:var(--plum-soft); border:1px solid #dbc4f3; border-radius:var(--radius-sm); padding:14px;">
-          <span class="badge badge-footpath">Footpath Blocked · 10s Grace</span>
+        <div style="background:var(--crimson-soft); border:1px solid #ecc0c8; border-radius:var(--radius-sm); padding:15px;">
+          <span class="badge badge-footpath">Footpath Blocked · पैदल मार्ग अवरुद्ध</span>
           <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
-            Protects pedestrian walkways in busy hubs like Putalisadak and Ason with dedicated tracking.
+            Protects pedestrians from parked bikes, scooters, and cars across Ason, Putalisadak, and Lagankhel.
           </p>
         </div>
       </div>
     </section>
 
     <section class="card">
-      <div class="card-title"><span>How the System Works</span></div>
+      <div class="card-title"><span>How Park Prahari Works (7 Steps)</span></div>
       <div class="flow-strip">
-        <div class="flow-step"><strong>1. Detect</strong>Pretrained YOLO tracks vehicles entering a zone polygon.</div>
-        <div class="flow-step"><strong>2. Time</strong>10s grace countdown before escalating to an officer.</div>
-        <div class="flow-step"><strong>3. Read Plate</strong>EasyOCR reads the plate with manual fallback.</div>
-        <div class="flow-step"><strong>4. Warn</strong>Nepali + English SMS-ready alert (Telegram demo) with nearest free lot.</div>
-        <div class="flow-step"><strong>5. Review</strong>Auto-cancels if moved; otherwise officer approves or rejects.</div>
-        <div class="flow-step"><strong>6. Plan</strong>Hotspot heatmap &amp; weekly municipality report update live.</div>
+        <div class="flow-step"><strong>1. Video</strong>Upload a clip or use a sample street video.</div>
+        <div class="flow-step"><strong>2. Detect</strong>YOLOv8 spots bikes, scooters, cars &amp; buses.</div>
+        <div class="flow-step"><strong>3. Zone</strong>Checks time inside no-parking or footpath zone.</div>
+        <div class="flow-step"><strong>4. Plate</strong>EasyOCR reads Devanagari/Latin plates + manual fallback.</div>
+        <div class="flow-step"><strong>5. Owner</strong>Normalized lookup in mock SQLite registry.</div>
+        <div class="flow-step"><strong>6. Warn</strong>Telegram alert or Nepali/English SMS preview.</div>
+        <div class="flow-step"><strong>7. Park &amp; Review</strong>Nearest free lot + officer Approve/Reject.</div>
       </div>
-      <p style="margin:14px 0 0; font-size:0.82rem; color:var(--ink-muted);">
-        Note: Real vehicle owner lookup would require official government/DoTM authorization and privacy safeguards.
-        This prototype uses mock SQLite records only.
+      <p style="margin:14px 0 0; font-size:0.81rem; color:var(--ink-muted);">
+        All records, plates, phone numbers, parking spots, and NPR fine rates are mock demo data. Real vehicle owner lookup in Nepal would require official DoTM permission.
       </p>
     </section>
   </main>
 
   <footer class="site-footer">
-    Park Prahari · Warn first, fine only when it's fair · Prototype - mock data (Nepal E-Governance Hackathon)
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
   </footer>
 
+  <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
   <script>
     (async () => {
       try {
         const s = await PP.api("/api/stats");
         document.getElementById("h-pending").textContent = s.pending;
-        document.getElementById("h-urgent").textContent = s.urgent_pending;
+        document.getElementById("h-footpath").textContent = s.footpath_pending ?? 0;
         document.getElementById("h-cancelled").textContent = s.cancelled;
         document.getElementById("h-free").textContent = `${s.free_parking_spots}/${s.total_parking_spots}`;
       } catch {}

@@ -1,4 +1,4 @@
-// Officer Dashboard logic with 5-second auto-refresh
+// Officer Dashboard logic with Nepal plates, vehicle icons, AD/BS dates, NPR placeholder fine & 5s sync
 
 let currentStatus = "pending";
 let refreshTimer = null;
@@ -7,7 +7,7 @@ async function loadStats() {
   try {
     const s = await PP.api("/api/stats");
     document.getElementById("stat-pending").textContent = s.pending;
-    document.getElementById("stat-urgent").textContent = s.footpath_pending ?? 0;
+    document.getElementById("stat-footpath").textContent = s.footpath_pending ?? 0;
     document.getElementById("stat-warning").textContent = s.warning;
     document.getElementById("stat-cancelled").textContent = s.cancelled;
     document.getElementById("stat-approved").textContent = s.approved;
@@ -26,71 +26,81 @@ async function loadTelegramStatus() {
     if (t.configured) {
       badge.className = "badge badge-free";
       badge.textContent = "Bot connected";
-      note.textContent = "TELEGRAM_BOT_TOKEN is configured in .env. Owners with a saved chat ID will receive bilingual Telegram warnings.";
+      note.textContent = "TELEGRAM_BOT_TOKEN is configured. Owners who pressed Start and saved a chat ID receive live bilingual warnings.";
     } else {
       badge.className = "badge badge-warning";
       badge.textContent = "SMS preview mode";
-      note.textContent = "No Telegram token set in .env yet. Every alert still saves the full Nepali + English SMS preview below each violation.";
+      note.textContent = "No Telegram token set in .env yet. Every alert still saves a polite Nepali + English SMS preview below each card.";
     }
   } catch {}
 }
 
 function renderViolationCard(v) {
-  const isUrgent = false;
+  const t = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.t : (k, f) => f || k;
+  const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
+  const isFootpath = v.zone_type === "footpath";
   const repeats = Number(v.current_repeat_count ?? v.repeat_count ?? 0);
   const repeatBadge =
     repeats > 0
-      ? `<span class="badge badge-repeat">Repeat offender · ${repeats} prior</span>`
-      : `<span class="badge badge-rejected">First-time (mock)</span>`;
+      ? `<span class="badge badge-repeat">${lang === "ne" ? `दोहोरिएको · ${repeats} पटक` : `Repeat · ${repeats} prior`}</span>`
+      : `<span class="badge badge-rejected">${lang === "ne" ? "पहिलो पटक (डेमो)" : "First-time (demo)"}</span>`;
 
   const photoHtml = v.photo_path
-    ? `<img class="violation-photo" src="${PP.escapeHtml(v.photo_path)}" alt="Violation snapshot for ${PP.escapeHtml(v.plate)}" />`
+    ? `<img class="violation-photo" src="${PP.escapeHtml(v.photo_path)}" alt="Photo proof for ${PP.escapeHtml(v.plate)}" />`
     : `<div class="violation-photo">
-         <strong>No live frame</strong>
-         <span>Seed / mock alert<br/>(${PP.escapeHtml(v.zone_code)})</span>
+         <span style="font-size:1.5rem;">${PP.vehicleIcon(v.vehicle_type)}</span>
+         <strong>Demo record</strong>
+         <span>${PP.escapeHtml(v.zone_code)} · no clip frame</span>
        </div>`;
 
   const spotInfo = v.spot_name
     ? `${PP.escapeHtml(v.spot_name)} (~${Math.round(v.suggested_distance_m || 0)}m)`
     : "No free spot available";
 
+  const bsLine = v.date_bs ? ` · ${PP.escapeHtml(v.date_bs)} BS` : "";
+
   let actionsHtml = "";
   if (v.status === "pending") {
     actionsHtml = `
-      <button class="btn btn-approve btn-sm" onclick="handleAction(${v.id}, 'approve')">Approve Violation</button>
-      <button class="btn btn-reject btn-sm" onclick="handleAction(${v.id}, 'reject')">Reject</button>
+      <button class="btn btn-approve" onclick="handleAction(${v.id}, 'approve')">✓ ${t("approve", "Approve")}</button>
+      <button class="btn btn-reject" onclick="handleAction(${v.id}, 'reject')">✕ ${t("reject", "Reject")}</button>
     `;
   } else if (v.status === "warning") {
     actionsHtml = `
-      <button class="btn btn-primary btn-sm" onclick="handleAction(${v.id}, 'escalate')">Escalate Now</button>
+      <button class="btn btn-himal btn-sm" onclick="handleAction(${v.id}, 'escalate')">Escalate Now</button>
       <button class="btn btn-secondary btn-sm" onclick="handleAction(${v.id}, 'cancel')">Vehicle Left (Cancel)</button>
     `;
   }
 
   return `
-    <article class="violation-card ${isUrgent ? "urgent" : ""}">
+    <article class="violation-card ${isFootpath ? "footpath-card" : ""}">
       <div>${photoHtml}</div>
       <div>
         <div class="violation-meta">
+          <span class="vehicle-emoji" title="${PP.escapeHtml(v.vehicle_type || "vehicle")}">${PP.vehicleIcon(v.vehicle_type)}</span>
           <span class="plate-chip">${PP.escapeHtml(v.plate)}</span>
-          <span class="badge badge-${PP.escapeHtml(v.zone_type)}">${isUrgent ? "🚨 " : ""}${PP.zoneLabel(v.zone_type)}</span>
+          ${v.plate_ne ? `<span class="plate-chip ne">${PP.escapeHtml(v.plate_ne)}</span>` : ""}
+          <span class="badge badge-${PP.escapeHtml(v.zone_type)}">${PP.zoneLabel(v.zone_type)}</span>
           <span class="badge badge-${PP.escapeHtml(v.status)}">${PP.statusLabel(v.status)}</span>
           ${repeatBadge}
+          <span class="badge badge-fine">${PP.formatFine(v.fine_npr)}</span>
         </div>
         <div class="violation-details">
-          <strong>Zone:</strong> ${PP.escapeHtml(v.zone_code)} — ${PP.escapeHtml(v.zone_name)} (${PP.escapeHtml(v.zone_location)})
+          <strong>Location:</strong> ${PP.escapeHtml(v.zone_code)} — ${PP.escapeHtml(v.zone_name)} (${PP.escapeHtml(v.zone_location)})
         </div>
         <div class="violation-details">
-          <strong>Detected:</strong> ${PP.formatTime(v.created_at)} ·
+          <strong>Time:</strong> ${PP.formatTime(v.created_at)} AD${bsLine} ·
           <strong>Grace:</strong> ${v.warn_seconds}s ·
-          <strong>Owner (mock):</strong> ${PP.escapeHtml(v.owner_name || "Unregistered")}
+          <strong>Owner (demo):</strong> ${PP.escapeHtml(v.owner_name || "Unregistered")}
         </div>
         <div class="violation-details">
-          <strong>Suggested free parking:</strong> ${spotInfo} ·
-          <strong>Alert channel:</strong> SMS-ready (${PP.escapeHtml(v.telegram_status)})
+          <strong>Nearest free parking:</strong> ${spotInfo} ·
+          <strong>Channel:</strong> SMS-ready (${PP.escapeHtml(v.telegram_status)})
         </div>
         <details style="margin-top:6px;">
-          <summary style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--brick);">Show Nepali + English SMS preview</summary>
+          <summary style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--himal);">
+            ${lang === "ne" ? "नेपाली + अंग्रेजी चेतावनी सन्देश हेर्नुहोस्" : "Show Nepali + English warning preview"}
+          </summary>
           <div class="sms-box">${PP.escapeHtml(v.sms_preview)}</div>
         </details>
         ${actionsHtml ? `<div class="violation-actions">${actionsHtml}</div>` : ""}
@@ -102,7 +112,10 @@ function renderViolationCard(v) {
 async function loadViolations() {
   const container = document.getElementById("violation-list");
   try {
-    const query = currentStatus === "all" ? "/api/violations?limit=50" : `/api/violations?status=${encodeURIComponent(currentStatus)}&limit=50`;
+    const query =
+      currentStatus === "all"
+        ? "/api/violations?limit=50"
+        : `/api/violations?status=${encodeURIComponent(currentStatus)}&limit=50`;
     const rows = await PP.api(query);
     if (!rows.length) {
       container.innerHTML = `<div class="empty-state">No <strong>${PP.statusLabel(currentStatus)}</strong> violations right now.</div>`;
@@ -117,7 +130,7 @@ async function loadViolations() {
 async function handleAction(id, action) {
   try {
     await PP.api(`/api/violations/${id}/${action}`, { method: "POST", body: JSON.stringify({}) });
-    PP.toast(`Violation #${id} updated (${action})`);
+    PP.toast(`Violation #${id} → ${action}`);
     await refreshAll();
   } catch (err) {
     PP.toast(`Error: ${err.message}`);
@@ -131,8 +144,8 @@ async function refreshAll() {
   }
   const pill = document.getElementById("refresh-status");
   if (pill) {
-    const t = new Date().toLocaleTimeString("en-GB", { hour12: false });
-    pill.textContent = `Synced ${t} · 5s`;
+    const now = new Date().toLocaleTimeString("en-GB", { hour12: false });
+    pill.textContent = `Synced ${now} · 5s`;
   }
 }
 
@@ -155,4 +168,5 @@ function initOfficerPage() {
 
 window.handleAction = handleAction;
 window.refreshOfficerAll = refreshAll;
+window.addEventListener("pp:langchange", loadViolations);
 document.addEventListener("DOMContentLoaded", initOfficerPage);
