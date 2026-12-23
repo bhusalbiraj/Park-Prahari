@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 6: OCR plate reading with manual fallback, save violation photos
+Step 7: Connect detection to the backend (event + auto-cancel)
 
 ## Checklist
 
@@ -28,7 +28,9 @@ Step 6: OCR plate reading with manual fallback, save violation photos
   - [x] Added normalized zone config `data/zones_config.json` (no_parking, ambulance_lane, footpath)
   - [x] Added `detection/zones.py` with polygon tests, overlay drawing, interactive `--draw` CLI, and `ZoneTimerManager`
   - [x] Added `detection/detector.py` wrapping pretrained Ultralytics YOLO with vehicle tracking
-- [ ] **6. OCR plate reading with manual fallback, save violation photos**
+- [x] **6. OCR plate reading with manual fallback, save violation photos**
+  - [x] Added `detection/plate_ocr.py` with EasyOCR support, plate text cleaner, manual prompt/mock fallback, and annotated JPEG snapshot saver
+  - [x] Tested fallback flow and photo saving to `uploads/`
 - [ ] **7. Connect detection to backend (event + auto-cancel)**
 - [ ] **8. Telegram warning (Nepali + English) and SMS preview fallback**
 - [ ] **9. Officer dashboard**
