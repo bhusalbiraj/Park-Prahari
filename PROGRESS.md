@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Step 2: Database schema and seed data
+Step 3: Backend API with real SQLite logic
 
 ## Checklist
 
@@ -12,7 +12,10 @@ Step 2: Database schema and seed data
   - [x] Created `requirements.txt` and `.env.example`
   - [x] Created folder structure (`backend/`, `detection/`, `frontend/`, `data/`, `docs/`)
   - [x] Created initial `README.md`, `PROGRESS.md`, `docs/ARCHITECTURE.md`, `docs/API.md`
-- [ ] **2. Database schema and seed data**
+- [x] **2. Database schema and seed data**
+  - [x] Created `backend/db.py` with `owners`, `parking_spots`, `zones`, and `violations` tables
+  - [x] Created `data/seed.py` with 10 mock owners, 5 Kathmandu parking spots, 5 zones (including Footpath Mode and Ambulance Lane), and sample history
+  - [x] Tested `python3 data/seed.py --reset`
 - [ ] **3. Backend API with real SQLite logic**
 - [ ] **4. Parking suggestion logic and repeat offender count**
 - [ ] **5. Detection: YOLO on video, zone polygons, drawing zones, timer**
@@ -26,7 +29,10 @@ Step 2: Database schema and seed data
 - [ ] **13. Demo mode, simulate-detection button, README + demo script, final test**
 
 ## Known issues
-- None yet. (`fastapi` and `easyocr` still need to be installed in the local Python environment.)
+- `easyocr` is not yet installed in the local Python environment (will check/install in step 6).
 
 ## How to run
-Coming in step 3 once the FastAPI app is wired up.
+Seed or reset the mock database:
+```bash
+python3 data/seed.py --reset
+```
