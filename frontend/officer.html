@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Officer Dashboard — Park Prahari</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="mock-banner">
+    <strong>Prototype - mock data</strong> · All vehicles, owners, phone numbers, and alerts are simulated for hackathon demo.
+  </div>
+
+  <header class="site-header">
+    <div class="nav-wrap">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">PP</span>
+        <span>Park Prahari</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="officer.html" class="active">Officer Dashboard</a>
+        <a href="heatmap.html">Heatmap</a>
+        <a href="report.html">Weekly Report</a>
+      </nav>
+      <span class="mock-pill">Prototype - mock data</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <h1>Officer Review Dashboard</h1>
+        <p>Human-in-the-loop review queue · Auto-refreshes every 5 seconds · SMS-ready alerts (Telegram demo)</p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span id="refresh-status" class="mock-pill" style="background:#e9f2fb; color:#1c5b99; border-color:#c2dbf5;">Live · 5s sync</span>
+        <button class="btn btn-secondary btn-sm" id="manual-refresh-btn">Refresh now</button>
+      </div>
+    </div>
+
+    <section class="stats-grid" id="stats-grid">
+      <div class="stat-card"><div class="stat-label">Pending Review</div><div class="stat-value" id="stat-pending">—</div></div>
+      <div class="stat-card urgent"><div class="stat-label">Ambulance Alerts</div><div class="stat-value" id="stat-urgent">—</div></div>
+      <div class="stat-card"><div class="stat-label">Active Warnings</div><div class="stat-value" id="stat-warning">—</div></div>
+      <div class="stat-card"><div class="stat-label">Auto-Cancelled</div><div class="stat-value" id="stat-cancelled">—</div></div>
+      <div class="stat-card"><div class="stat-label">Approved</div><div class="stat-value" id="stat-approved">—</div></div>
+      <div class="stat-card"><div class="stat-label">Free Parking Lots</div><div class="stat-value" id="stat-free-lots">—</div></div>
+    </section>
+
+    <div class="dashboard-layout">
+      <!-- Left: Violation review queue -->
+      <section>
+        <div class="tab-bar" id="status-tabs">
+          <button class="tab-btn active" data-status="pending">Pending</button>
+          <button class="tab-btn" data-status="warning">Warning Timer</button>
+          <button class="tab-btn" data-status="approved">Approved</button>
+          <button class="tab-btn" data-status="rejected">Rejected</button>
+          <button class="tab-btn" data-status="cancelled">Auto-Cancelled</button>
+          <button class="tab-btn" data-status="all">All</button>
+        </div>
+        <div id="violation-list" class="violation-list">
+          <div class="empty-state">Loading violations...</div>
+        </div>
+      </section>
+
+      <!-- Right: Sidebar (parking panel & demo simulator will be wired cleanly here) -->
+      <aside style="display:flex; flex-direction:column; gap:18px;" id="sidebar-panels">
+        <div class="card">
+          <div class="card-title">
+            <span>SMS-ready (Telegram Demo)</span>
+            <span id="tg-badge" class="badge badge-warning">Checking...</span>
+          </div>
+          <p style="margin:0; font-size:0.84rem; color:var(--ink-soft);" id="tg-note">
+            Every violation saves a Nepali + English SMS preview. Add <code>TELEGRAM_BOT_TOKEN</code> in <code>.env</code> to deliver live Telegram alerts.
+          </p>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    Park Prahari · Warn first, fine only when it's fair · Prototype - mock data (Nepal E-Governance Hackathon)
+  </footer>
+
+  <script src="js/common.js"></script>
+  <script src="js/officer.js"></script>
+</body>
+</html>
