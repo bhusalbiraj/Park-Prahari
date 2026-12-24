@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from backend.db import get_connection, normalize_plate
 from backend.services.notifications import fetch_recent_bot_chats, get_bot_token
 from backend.services.parking import get_repeat_offender_count
+from backend.services.plate_match import match_plate_in_db
 
 router = APIRouter(prefix="/api/owners", tags=["owners"])
 
@@ -36,12 +37,26 @@ def list_owners():
         conn.close()
 
 
+@router.get("/match")
+def fuzzy_match_owner(plate: str):
+    """Fuzzy-match a plate against all owners using edit distance (auto/confirm/not_found)."""
+    conn = get_connection()
+    try:
+        result = match_plate_in_db(conn, plate)
+        lookup_key = result.get("suggested_plate_key") or result.get("normalized_plate") or normalize_plate(plate)
+        result["repeat_count"] = get_repeat_offender_count(conn, lookup_key) if lookup_key else 0
+        return result
+    finally:
+        conn.close()
+
+
 @router.get("/lookup")
 def lookup_owner(plate: str):
     key = normalize_plate(plate)
     conn = get_connection()
     try:
         row = conn.execute("SELECT * FROM owners WHERE plate_key = ?", (key,)).fetchone()
+        fuzzy = match_plate_in_db(conn, plate)
         repeat_count = get_repeat_offender_count(conn, key)
         if not row:
             return {
@@ -49,9 +64,10 @@ def lookup_owner(plate: str):
                 "plate": plate,
                 "plate_key": key,
                 "owner": None,
-                "repeat_count": 0,
+                "repeat_count": repeat_count,
                 "message_en": "No vehicle found in the database for this number plate",
                 "message_ne": "यो नम्बर प्लेट डाटाबेसमा फेला परेन",
+                "fuzzy_match": fuzzy,
             }
         return {
             "found": True,
@@ -59,6 +75,7 @@ def lookup_owner(plate: str):
             "plate_key": key,
             "owner": dict(row),
             "repeat_count": repeat_count,
+            "fuzzy_match": fuzzy,
         }
     finally:
         conn.close()
