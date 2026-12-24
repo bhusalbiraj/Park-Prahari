@@ -324,15 +324,24 @@ def analyze_video(body: AnalyzeVideoRequest):
                 )
             )
 
-        result = analyze_video_pipeline(
-            video_path=video_path,
-            zone=active_zones,
-            out_dir=UPLOADS_DIR,
-            job_id=body.job_id,
-            sample_fps=body.sample_fps,
-            min_seconds=body.min_seconds,
-            debug=body.debug,
-        )
+        try:
+            result = analyze_video_pipeline(
+                video_path=video_path,
+                zone=active_zones,
+                out_dir=UPLOADS_DIR,
+                job_id=body.job_id,
+                sample_fps=body.sample_fps,
+                min_seconds=body.min_seconds,
+                debug=body.debug,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Could not finish analyzing this video ({exc}). "
+                    "Please try another clip, adjust the zone, or enter the number plate manually."
+                ),
+            )
 
         result["detection_frame_url"] = (
             f"/uploads/{result['detection_frame_file']}" if result["detection_frame_file"] else None

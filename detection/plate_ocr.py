@@ -100,12 +100,27 @@ def read_plate_from_location(
     reader=None,
 ) -> PlateReadResult:
     """Run Stages 3 & 4 (preprocessing + EasyOCR across variants) on a located plate crop."""
-    variants, angle = preprocess_plate_variants(location.crop)
+    try:
+        variants, angle = preprocess_plate_variants(location.crop)
+    except Exception as exc:
+        print(f"[PLATE] Preprocessing failed ({exc}); continuing with manual fallback.")
+        return PlateReadResult(
+            locator_method=location.method,
+            locator_confidence=location.confidence,
+            ocr_method="manual_needed",
+            plate_bbox=location.bbox,
+            plate_crop=location.crop,
+        )
+
     if debug_writer is not None and debug_writer.enabled:
         debug_writer.save_image(debug_label, "plate_crop", location.crop)
         debug_writer.save_variants(debug_label, variants)
 
-    ocr_candidates = run_ocr_on_variants(variants, reader=reader)
+    try:
+        ocr_candidates = run_ocr_on_variants(variants, reader=reader)
+    except Exception as exc:
+        print(f"[OCR] Failed during OCR pass ({exc}); continuing with manual fallback.")
+        ocr_candidates = []
 
     best_cand: OCRCandidate | None = None
     best_norm = ""

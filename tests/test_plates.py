@@ -12,6 +12,8 @@ from pathlib import Path
 import sys
 import unittest
 
+from unittest.mock import patch
+
 import cv2
 import numpy as np
 
@@ -22,7 +24,7 @@ if str(ROOT) not in sys.path:
 from backend.services.nepal import normalise_plate, normalize_nepali_plate
 from backend.services.plate_match import match_plate_against_records
 from detection.plate_locator import locate_plate_with_contours
-from detection.plate_preprocess import preprocess_plate_variants
+from detection.plate_preprocess import estimate_skew_angle, preprocess_plate_variants
 from detection.plate_voter import PlateVoter
 
 SAMPLE_DB = [
@@ -174,6 +176,33 @@ class TestPreprocessAndContourLocator(unittest.TestCase):
         self.assertEqual(loc.method, "contour")
         self.assertGreater(loc.crop.size, 0)
         self.assertGreater(loc.confidence, 0.1)
+
+    def test_estimate_skew_angle_handles_all_hough_shapes(self):
+        gray = np.full((60, 220), 220, dtype=np.uint8)
+        shapes = [
+            None,
+            np.empty((0, 1, 4), dtype=np.int32),
+            np.array([[[10, 10, 110, 20]]], dtype=np.int32),   # (1, 1, 4)
+            np.array([[10, 10, 110, 20]], dtype=np.int32),     # (1, 4) -> used to crash with int32 unpack!
+            np.array([10, 10, 110, 20], dtype=np.int32),       # (4,)
+            np.array([[10, 10, 110, 20], [15, 25, 115, 35]], dtype=np.int32),  # (2, 4)
+            np.array([10, 20, 30], dtype=np.int32),            # malformed (not divisible by 4)
+        ]
+        for ret in shapes:
+            with self.subTest(shape=None if ret is None else ret.shape):
+                with patch("detection.plate_preprocess.cv2.HoughLinesP", return_value=ret):
+                    angle = estimate_skew_angle(gray)
+                    self.assertIsInstance(angle, float)
+
+    def test_preprocess_survives_deskew_and_variant_failures(self):
+        tiny = np.full((32, 96, 3), 230, dtype=np.uint8)
+        with patch("detection.plate_preprocess.deskew_plate", side_effect=RuntimeError("boom")):
+            with patch("detection.plate_preprocess.cv2.fastNlMeansDenoising", side_effect=RuntimeError("denoise boom")):
+                variants, angle = preprocess_plate_variants(tiny, min_width=300)
+        self.assertEqual(angle, 0.0)
+        self.assertIn("clahe_gray", variants)
+        self.assertNotIn("denoised_sharp", variants)
+        self.assertIn("adaptive_thresh", variants)
 
 
 if __name__ == "__main__":
