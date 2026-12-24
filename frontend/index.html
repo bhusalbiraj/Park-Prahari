@@ -6,6 +6,7 @@
   <title>Park Prahari — Warn first, fine only when it's fair</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="vendor/leaflet.css" />
 </head>
 <body>
   <div class="demo-ribbon">
@@ -91,6 +92,56 @@
       </aside>
     </section>
 
+    <!-- Big friendly destination parking finder -->
+    <section class="card dest-finder-card" id="find-parking" style="margin-bottom:24px;">
+      <div class="dest-header">
+        <div>
+          <span class="eyebrow-tag">Smart Kathmandu Parking · No API key needed</span>
+          <h2 data-i18n="dest_heading">Where do you want to go? We'll sort out your parking.</h2>
+          <p data-i18n="dest_sub">Search a Kathmandu place, use your location, or tap anywhere on the map.</p>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="parking.html">View all 35 spots →</a>
+      </div>
+
+      <div class="dest-search-row">
+        <div class="dest-input-wrap">
+          <input
+            type="text"
+            id="dest-search-input"
+            autocomplete="off"
+            placeholder="e.g. Thamel, Ason, Civil Mall, Bir Hospital, Airport..."
+          />
+          <div id="dest-suggestions" class="dest-suggestions" style="display:none;"></div>
+        </div>
+        <button type="button" class="btn btn-primary" id="dest-find-btn" data-i18n="dest_find_btn">Find parking</button>
+        <button type="button" class="btn btn-secondary" id="dest-gps-btn" data-i18n="dest_use_loc">Use my location</button>
+      </div>
+
+      <div class="dest-quick-chips">
+        <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:600;">Popular:</span>
+        <button type="button" class="dest-chip" data-quick-place="Thamel">Thamel</button>
+        <button type="button" class="dest-chip" data-quick-place="Ason">Ason</button>
+        <button type="button" class="dest-chip" data-quick-place="New Road">New Road</button>
+        <button type="button" class="dest-chip" data-quick-place="Civil Mall">Civil Mall</button>
+        <button type="button" class="dest-chip" data-quick-place="Bir Hospital">Bir Hospital</button>
+        <button type="button" class="dest-chip" data-quick-place="Labim Mall">Labim Mall</button>
+        <button type="button" class="dest-chip" data-quick-place="Boudhanath Stupa">Boudha</button>
+        <button type="button" class="dest-chip" data-quick-place="Tribhuvan International Airport">Airport</button>
+      </div>
+
+      <div id="dest-status-msg" class="dest-status-note" style="display:none;"></div>
+
+      <div class="dest-layout">
+        <div id="dest-results" class="dest-results-list"></div>
+        <div>
+          <div id="dest-map" class="pp-map" style="height:370px;"></div>
+          <p style="margin:6px 0 0; font-size:0.75rem; color:var(--ink-muted);">
+            Tip: Click anywhere on the map to check parking there. All spots &amp; coordinates are demo data.
+          </p>
+        </div>
+      </div>
+    </section>
+
     <section class="stats-grid" aria-label="Live prototype summary">
       <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="h-pending">—</div></div>
       <div class="stat-card crimson-top"><div class="stat-label" data-i18n="stat_footpath">Footpath Blocked</div><div class="stat-value" id="h-footpath">—</div></div>
@@ -158,8 +209,12 @@
     <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
   </footer>
 
+  <script src="vendor/leaflet.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/map-utils.js"></script>
+  <script src="js/kathmandu-places.js"></script>
+  <script src="js/home-finder.js"></script>
   <script>
     (async () => {
       try {
