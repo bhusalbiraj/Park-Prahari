@@ -62,6 +62,11 @@ app.add_middleware(
 )
 
 
+@app.get("/health")
+def health_simple():
+    return {"status": "ok"}
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "app": "Park Prahari", "mock_data": True}

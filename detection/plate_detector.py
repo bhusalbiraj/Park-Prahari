@@ -59,9 +59,11 @@ def get_plate_detector(model_name: str | None = None, conf_thresh: float | None 
             _DETECTOR = create_detector(
                 target,
                 conf_thresh=conf_thresh if conf_thresh is not None else DEFAULT_CONF,
+                providers=["CPUExecutionProvider"],
             )
             _MODEL_NAME = target
             _LOAD_ERROR = None
+            print("[PLATE] Loaded ONNX plate detector with providers:", _DETECTOR.model.get_providers())
             return _DETECTOR
         except Exception as exc:
             _LOAD_ERROR = f"open-image-models failed to load ({exc})"
@@ -85,10 +87,17 @@ def preload_plate_detector() -> bool:
 
 
 def get_plate_detector_status() -> dict:
+    providers = []
+    if _DETECTOR is not None and hasattr(_DETECTOR, "model"):
+        try:
+            providers = list(_DETECTOR.model.get_providers())
+        except Exception:
+            providers = []
     return {
         "model": _MODEL_NAME,
         "loaded": _DETECTOR is not None,
         "loading": _LOADING,
+        "providers": providers,
         "error": _LOAD_ERROR,
         "package_license": "MIT",
         "weights_note": "YOLOv9 architecture lineage (GPL-3.0); verify before commercial redistribution",
@@ -100,16 +109,15 @@ def detect_plate_boxes(
     conf_thresh: float = DEFAULT_CONF,
     max_results: int = 5,
 ) -> list[DetectedPlateBox]:
-    """Run pretrained ONNX license plate detector on a BGR image."""
-    if image is None or getattr(image, "size", 0) == 0:
+    """Run pretrained ONNX license plate detector on a BGR image (returns [] quietly on failure)."""
+    if image is None or getattr(image, "size", 0) == 0 or image.ndim < 2 or min(image.shape[:2]) < 4:
         return []
     det = get_plate_detector()
     if det is None:
         return []
     try:
         raw_preds = det.predict(image)
-    except Exception as exc:
-        print(f"[PLATE] ONNX plate detector prediction failed ({exc}).")
+    except Exception:
         return []
 
     boxes: list[DetectedPlateBox] = []
