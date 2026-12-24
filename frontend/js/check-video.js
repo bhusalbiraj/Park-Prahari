@@ -17,6 +17,30 @@ let currentPlateMeta = {
   crop_url: "",
 };
 let currentFuzzy = null;
+let lastLockedBox = null; // { track_id, rel_box }
+let scanTimerId = null;
+
+async function pollModelsStatus() {
+  const bar = document.getElementById("models-status-bar");
+  if (!bar) return;
+  try {
+    const s = await PP.api("/api/video/models-status");
+    const y = s.yolo && s.yolo.ready ? "✓ YOLO" : "⏳ YOLO";
+    const pd = s.plate_detector && s.plate_detector.loaded
+      ? "✓ Plate Detector"
+      : (s.plate_detector && s.plate_detector.error ? "⚠ Plate Fallback" : "⏳ Plate Detector");
+    const oc = s.ocr && s.ocr.loaded
+      ? "✓ EasyOCR"
+      : (s.ocr && !s.ocr.available ? "⚠ EasyOCR missing" : "⏳ EasyOCR");
+    bar.innerHTML = `Models: <strong>${y}</strong> · <strong>${pd}</strong> · <strong>${oc}</strong>` +
+      (s.all_ready ? " — ready!" : ` (warming up… ${s.elapsed_sec || 0}s)`);
+    if (!s.preload_done) {
+      setTimeout(pollModelsStatus, 2500);
+    }
+  } catch {
+    bar.textContent = "Models status unavailable — you can still upload and test.";
+  }
+}
 
 function setStepState(num, state, label) {
   const el = document.querySelector(`.pipeline-step[data-step="${num}"]`);
@@ -39,15 +63,19 @@ function renderPlateMetaCard(meta) {
   const confPct = Math.round(Math.max(0, Math.min(1, Number(meta.confidence || 0))) * 100);
   const confClass = confPct >= 80 ? "is-high" : confPct >= 50 ? "is-mid" : "is-low";
   const methodLabel =
-    meta.locator_method === "model"
+    meta.locator_method === "detector"
+      ? "detector (ONNX)"
+      : meta.locator_method === "model"
       ? "model (plate.pt)"
+      : meta.locator_method === "text_region"
+      ? "text regions (EasyOCR)"
       : meta.locator_method === "manual"
-      ? "manual box"
+      ? "manual / locked box"
       : "contour fallback";
   const methodClass =
-    meta.locator_method === "model"
+    meta.locator_method === "detector" || meta.locator_method === "model"
       ? "badge-free"
-      : meta.locator_method === "manual"
+      : meta.locator_method === "manual" || meta.locator_method === "text_region"
       ? "badge-info"
       : "badge-no_parking";
   const scriptLabel =
@@ -187,7 +215,7 @@ async function handleVideoUpload(formData, labelText) {
   }
 }
 
-async function runPipeline() {
+async function runPipeline(lockOpts = null) {
   if (!currentJob) return;
   const runBtn = document.getElementById("run-analysis-btn");
   const zoneCode = document.getElementById("cv-zone-select").value || "Z1";
@@ -195,6 +223,9 @@ async function runPipeline() {
   const minSeconds = Number(document.getElementById("cv-min-seconds").value || 2);
   const debugOn = Boolean(document.getElementById("cv-debug-toggle").checked);
   const activeZones = zoneEditor ? zoneEditor.getZones().filter((z) => z.visible && z.polygon.length >= 3) : [];
+  const progWrap = document.getElementById("scan-progress-wrap");
+  const progBar = document.getElementById("scan-progress-bar");
+  const progText = document.getElementById("scan-progress-text");
 
   runBtn.disabled = true;
   runBtn.textContent = "Analyzing frames...";
@@ -205,18 +236,51 @@ async function runPipeline() {
   setStepState(6, "waiting", "Waiting");
   setStepState(7, "waiting", "Waiting");
 
+  const startMs = Date.now();
+  const TIMEOUT_MS = 180000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  if (progWrap) progWrap.style.display = "block";
+  if (progBar) progBar.style.width = "10%";
+  clearInterval(scanTimerId);
+  scanTimerId = setInterval(() => {
+    const sec = Math.floor((Date.now() - startMs) / 1000);
+    const pct = Math.min(92, 10 + Math.round(sec * 1.4));
+    if (progBar) progBar.style.width = `${pct}%`;
+    if (progText) {
+      progText.textContent =
+        sec > 45
+          ? `Still scanning (${sec}s elapsed — CPU EasyOCR takes a moment on multiple frames)…`
+          : `Scanning video frames (${sec}s elapsed)…`;
+    }
+  }, 1000);
+
   try {
-    const res = await PP.api("/api/video/analyze", {
+    const payload = {
+      job_id: currentJob.job_id,
+      zone_code: zoneCode,
+      zones: activeZones,
+      sample_fps: sampleFps,
+      min_seconds: minSeconds,
+      debug: debugOn,
+    };
+    if (lockOpts && lockOpts.rel_box) {
+      payload.locked_track_id = lockOpts.track_id || null;
+      payload.locked_rel_box = lockOpts.rel_box;
+    }
+    const resp = await fetch("/api/video/analyze", {
       method: "POST",
-      body: JSON.stringify({
-        job_id: currentJob.job_id,
-        zone_code: zoneCode,
-        zones: activeZones,
-        sample_fps: sampleFps,
-        min_seconds: minSeconds,
-        debug: debugOn,
-      }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
     });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    const res = await resp.json();
+    if (progBar) progBar.style.width = "100%";
+    if (progText) progText.textContent = `Done in ${Math.max(1, Math.round((Date.now() - startMs) / 1000))}s.`;
     analysisData = res;
 
     await sleep(300);
@@ -314,8 +378,15 @@ async function runPipeline() {
     PP.toast("Pipeline scan finished! Review plate in Step 4.");
   } catch (err) {
     setStepState(2, "warn", "Error");
-    PP.toast(`Analysis failed: ${err.message}`);
+    const msg =
+      err.name === "AbortError"
+        ? "Scanning timed out after 3 minutes. Try lowering the sample rate to 2 fps, using a shorter clip, or drawing/locking the plate box manually."
+        : `Analysis failed: ${err.message}`;
+    if (progText) progText.textContent = msg;
+    PP.toast(msg);
   } finally {
+    clearTimeout(timeoutId);
+    clearInterval(scanTimerId);
     runBtn.disabled = false;
     runBtn.textContent = "Re-run 7-Step Pipeline";
   }
@@ -332,9 +403,19 @@ async function handleManualPlateBox(box) {
         job_id: currentJob.job_id,
         box,
         frame_file: analysisData.offender_raw_frame_file || null,
+        vehicle_bbox: analysisData.offender_vehicle_bbox || null,
+        track_id: analysisData.offender_track_id || null,
         debug: Boolean(document.getElementById("cv-debug-toggle").checked),
       }),
     });
+
+    const lockBtn = document.getElementById("lock-plate-rerun-btn");
+    if (res.locked_rel_box && res.locked_rel_box.length === 4) {
+      lastLockedBox = { track_id: res.track_id || analysisData.offender_track_id, rel_box: res.locked_rel_box };
+      if (lockBtn) lockBtn.style.display = "inline-flex";
+    } else if (lockBtn) {
+      lockBtn.style.display = "none";
+    }
 
     if (res.plate_crop_url) {
       document.getElementById("s4-crop-wrap").innerHTML =
@@ -592,6 +673,16 @@ async function initCheckVideo() {
   document.getElementById("close-manual-box-btn").addEventListener("click", () => {
     document.getElementById("manual-box-panel").style.display = "none";
   });
+  const lockRerunBtn = document.getElementById("lock-plate-rerun-btn");
+  if (lockRerunBtn) {
+    lockRerunBtn.addEventListener("click", () => {
+      if (lastLockedBox) {
+        PP.toast("Locking your plate box relative to this vehicle and re-scanning…");
+        runPipeline(lastLockedBox);
+      }
+    });
+  }
+  pollModelsStatus();
 
   try {
     const [zones, samplesData] = await Promise.all([
@@ -650,7 +741,7 @@ async function initCheckVideo() {
     handleVideoUpload(fd, sample);
   });
 
-  document.getElementById("run-analysis-btn").addEventListener("click", runPipeline);
+  document.getElementById("run-analysis-btn").addEventListener("click", () => runPipeline(null));
 
   document.getElementById("lookup-plate-btn").addEventListener("click", () => {
     const plate = document.getElementById("manual-plate-input").value;

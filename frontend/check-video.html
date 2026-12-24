@@ -108,6 +108,13 @@
         <p style="margin:8px 0 0; font-size:0.78rem; color:var(--ink-muted);" id="cv-status-note">
           Upload a video first to draw no-parking or footpath zones on frame 1.
         </p>
+        <div id="models-status-bar" style="margin-top:8px; font-size:0.75rem; color:var(--ink-soft);">
+          Checking model warmup status...
+        </div>
+        <div id="scan-progress-wrap" style="display:none; margin-top:10px;">
+          <div class="bar-track"><div class="bar-fill" id="scan-progress-bar" style="width:15%; transition:width 0.5s ease;"></div></div>
+          <div id="scan-progress-text" style="font-size:0.75rem; color:var(--ink-muted); margin-top:4px;">Scanning...</div>
+        </div>
       </div>
     </section>
 
@@ -263,7 +270,10 @@
             <div id="manual-box-panel" class="manual-box-panel" style="display:none;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
                 <strong>Drag a box around the number plate on the frame</strong>
-                <button type="button" class="btn btn-secondary btn-sm" id="close-manual-box-btn">Close</button>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="lock-plate-rerun-btn" style="display:none;">Lock plate &amp; re-scan vehicle</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="close-manual-box-btn">Close</button>
+                </div>
               </div>
               <div class="canvas-wrap">
                 <canvas id="manual-plate-canvas"></canvas>
