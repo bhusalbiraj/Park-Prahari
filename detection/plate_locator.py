@@ -170,6 +170,79 @@ def locate_plate_with_model(
     return PlateLocation(crop=plate_crop, bbox=padded_box, confidence=round(best_conf, 4), method="model")
 
 
+MIN_PLATE_ASPECT = 1.2
+MAX_PLATE_ASPECT = 6.0
+MIN_PLATE_WIDTH_PX = 20
+MIN_PLATE_HEIGHT_PX = 10
+LOWER_VEHICLE_TOP_FRAC = 0.30  # Lower 70% of the vehicle (y >= 30% from top)
+
+
+def filter_and_rank_plate_candidates(
+    candidates: list[tuple[tuple[int, int, int, int], float]],
+    vehicle_bbox: tuple[int, int, int, int],
+    min_aspect: float = MIN_PLATE_ASPECT,
+    max_aspect: float = MAX_PLATE_ASPECT,
+    min_width: int = MIN_PLATE_WIDTH_PX,
+    min_height: int = MIN_PLATE_HEIGHT_PX,
+    lower_top_frac: float = LOWER_VEHICLE_TOP_FRAC,
+    max_center_offset: float = 0.45,
+) -> list[tuple[float, tuple[int, int, int, int], float]]:
+    """Filter plate boxes by geometry/position and rank by composite score.
+
+    Returns sorted list of `(rank_score, bbox, detector_conf)` best-first.
+    """
+    vx1, vy1, vx2, vy2 = [float(v) for v in vehicle_bbox]
+    vw = max(1.0, vx2 - vx1)
+    vh = max(1.0, vy2 - vy1)
+    v_area = vw * vh
+
+    ranked: list[tuple[float, tuple[int, int, int, int], float]] = []
+    for bbox, conf in candidates:
+        x1, y1, x2, y2 = [int(v) for v in bbox]
+        bw = x2 - x1
+        bh = y2 - y1
+        if bw < min_width or bh < min_height:
+            continue
+        aspect = bw / float(bh)
+        if not (min_aspect <= aspect <= max_aspect):
+            continue
+
+        area = float(bw * bh)
+        if area > v_area * 0.60:
+            continue
+
+        cx_rel = ((x1 + x2) / 2.0 - vx1) / vw
+        cy_rel = ((y1 + y2) / 2.0 - vy1) / vh
+        # Must sit in the lower 70% of the vehicle and reasonably near horizontal centre
+        if cy_rel < lower_top_frac or cy_rel > 1.08:
+            continue
+        center_offset = abs(cx_rel - 0.5)
+        if center_offset > max_center_offset:
+            continue
+
+        center_score = 1.0 - min(1.0, center_offset / max(1e-6, max_center_offset))
+        # Reward plates around 50%–90% down the vehicle
+        pos_y_score = 1.0 - min(1.0, abs(cy_rel - 0.72) / 0.45)
+        # Accept both squarish bike plates (~1.6) and wide car plates (~3.5-4.5)
+        if 1.4 <= aspect <= 4.8:
+            aspect_score = 1.0
+        else:
+            aspect_score = 0.75
+        size_score = min(1.0, (area / v_area) / 0.08)
+
+        rank_score = (
+            0.55 * float(conf)
+            + 0.20 * center_score
+            + 0.12 * pos_y_score
+            + 0.08 * aspect_score
+            + 0.05 * size_score
+        )
+        ranked.append((round(rank_score, 4), (x1, y1, x2, y2), float(conf)))
+
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    return ranked
+
+
 def locate_plate_with_onnx(
     frame: np.ndarray,
     vehicle_bbox: tuple[int, int, int, int],
@@ -218,12 +291,15 @@ def locate_plate_with_onnx(
     if not raw_candidates:
         return None
 
-    raw_candidates.sort(key=lambda item: item[1], reverse=True)
-    fbox, best_conf = raw_candidates[0]
+    ranked = filter_and_rank_plate_candidates(raw_candidates, (vx1, vy1, vx2, vy2))
+    if not ranked:
+        return None
+
+    _rank_score, fbox, best_conf = ranked[0]
     pcrop, pbox = _safe_crop(frame, fbox, pad=_plate_pad_px(fbox, pad))
     if pcrop.size == 0:
         return None
-    return PlateLocation(crop=pcrop, bbox=pbox, confidence=best_conf, method="detector")
+    return PlateLocation(crop=pcrop, bbox=pbox, confidence=round(best_conf, 4), method="detector")
 
 
 def locate_plate_with_text_regions(
