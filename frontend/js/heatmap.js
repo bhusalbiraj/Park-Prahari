@@ -1,4 +1,4 @@
-// Leaflet + leaflet.heat hotspot map for Kathmandu Valley (Ason, New Road, Thamel, Putalisadak, Baneshwor, Lagankhel)
+// Leaflet + leaflet.heat hotspot map for Kathmandu Valley using free OpenStreetMap tiles (no API key)
 
 let map = null;
 let heatLayer = null;
@@ -11,11 +11,8 @@ function zoneColor(type) {
 
 function ensureMap() {
   if (map) return map;
-  map = L.map("map", { scrollWheelZoom: true }).setView([27.696, 85.322], 13);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    maxZoom: 19,
-    attribution: "&copy; OpenStreetMap &copy; CARTO",
-  }).addTo(map);
+  map = PPMap.createOsmMap("map", { center: [27.702, 85.32], zoom: 13 });
+  if (!map) return null;
   markerGroup = L.layerGroup().addTo(map);
   return map;
 }
@@ -28,11 +25,11 @@ async function loadHeatmap() {
       PP.api("/api/parking"),
     ]);
 
-    if (typeof L !== "undefined") {
-      ensureMap();
+    const activeMap = ensureMap();
+    if (activeMap) {
       markerGroup.clearLayers();
       if (heatLayer) {
-        map.removeLayer(heatLayer);
+        activeMap.removeLayer(heatLayer);
         heatLayer = null;
       }
 
@@ -54,15 +51,15 @@ async function loadHeatmap() {
             0.75: "#c94c24",
             1.0: "#9e1b32",
           },
-        }).addTo(map);
+        }).addTo(activeMap);
       }
 
       const boundsPoints = [];
 
-      // Custom glowing zone hotspot markers
+      // Zone hotspot pins
       heatData.zones.forEach((z) => {
         boundsPoints.push([z.lat, z.lng]);
-        const size = 26 + Math.min(18, (z.weight || 0) * 3);
+        const size = 28 + Math.min(18, (z.weight || 0) * 3);
         const col = zoneColor(z.zone_type);
         const icon = L.divIcon({
           className: "zone-pin-wrap",
@@ -83,31 +80,16 @@ async function loadHeatmap() {
           .addTo(markerGroup);
       });
 
-      // Custom P markers for Kathmandu demo parking lots
+      // Green (free) / Red (full) parking markers with OSM directions links
       spots.forEach((s) => {
         boundsPoints.push([s.lat, s.lng]);
-        const bg = s.is_free ? "#143a6b" : "#8b2635";
-        const icon = L.divIcon({
-          className: "parking-pin-wrap",
-          html: `<div style="background:${bg};color:#fff;font-weight:800;font-size:11px;padding:0 6px;height:24px;border-radius:7px;display:inline-flex;align-items:center;gap:3px;border:2px solid #f7c948;box-shadow:0 3px 10px rgba(0,0,0,0.28);white-space:nowrap;">P ${s.is_free ? s.free_spots : 0}</div>`,
-          iconSize: [44, 24],
-          iconAnchor: [22, 12],
-        });
-        L.marker([s.lat, s.lng], { icon })
-          .bindPopup(
-            `<div style="min-width:185px;font-family:Poppins,Noto Sans Devanagari,sans-serif;">
-               <strong style="color:#143a6b;">${PP.escapeHtml(s.code)} · ${PP.escapeHtml(s.name)}</strong><br/>
-               <span style="font-size:12px;color:#556;">${PP.escapeHtml(s.address)}</span><hr style="border:none;border-top:1px solid #eee;margin:6px 0;"/>
-               <span style="font-size:12px;">Status: <b style="color:${s.is_free ? "#18794e" : "#9e1b32"};">${s.is_free ? "FREE" : "FULL"}</b><br/>
-               Open spots: <b>${s.free_spots} / ${s.capacity}</b> (demo)<br/>
-               ${PP.escapeHtml(s.fee_note)}</span>
-             </div>`
-          )
+        L.marker([s.lat, s.lng], { icon: PPMap.parkingIcon(s) })
+          .bindPopup(PPMap.parkingPopupHtml(s))
           .addTo(markerGroup);
       });
 
       if (!fittedOnce && boundsPoints.length) {
-        map.fitBounds(boundsPoints, { padding: [36, 36] });
+        activeMap.fitBounds(boundsPoints, { padding: [36, 36] });
         fittedOnce = true;
       }
     }

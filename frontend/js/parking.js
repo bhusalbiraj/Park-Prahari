@@ -1,3 +1,42 @@
+let officerMap = null;
+let officerMapLayer = null;
+let officerMapFitted = false;
+
+function updateOfficerMap(spots, zones) {
+  const el = document.getElementById("officer-map");
+  if (!el || typeof PPMap === "undefined") return;
+  if (!officerMap) {
+    officerMap = PPMap.createOsmMap("officer-map", { center: [27.702, 85.32], zoom: 13 });
+    if (!officerMap) return;
+    officerMapLayer = L.layerGroup().addTo(officerMap);
+  }
+  officerMapLayer.clearLayers();
+  const bounds = [];
+  (zones || []).forEach((z) => {
+    bounds.push([z.lat, z.lng]);
+    const col = z.zone_type === "footpath" ? "#9e1b32" : "#d99116";
+    const icon = L.divIcon({
+      className: "zone-pin-wrap",
+      html: `<div style="width:22px;height:22px;border-radius:50%;background:${col};border:2px solid #fff;color:#fff;font-weight:800;font-size:10px;display:grid;place-items:center;box-shadow:0 2px 8px rgba(0,0,0,0.28);">${PP.escapeHtml(z.code)}</div>`,
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+    });
+    L.marker([z.lat, z.lng], { icon })
+      .bindPopup(`<strong>${PP.escapeHtml(z.code)} · ${PP.escapeHtml(z.name)}</strong><br/>${PP.zoneLabel(z.zone_type)}`)
+      .addTo(officerMapLayer);
+  });
+  (spots || []).forEach((s) => {
+    bounds.push([s.lat, s.lng]);
+    L.marker([s.lat, s.lng], { icon: PPMap.parkingIcon(s) })
+      .bindPopup(PPMap.parkingPopupHtml(s))
+      .addTo(officerMapLayer);
+  });
+  if (!officerMapFitted && bounds.length) {
+    officerMap.fitBounds(bounds, { padding: [24, 24] });
+    officerMapFitted = true;
+  }
+}
+
 // Kathmandu demo parking finder panel + Free/Full demo toggle
 
 async function loadParkingPanel() {
@@ -5,7 +44,11 @@ async function loadParkingPanel() {
   if (!listEl) return;
   const t = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.t : (k, f) => f || k;
   try {
-    const spots = await PP.api("/api/parking");
+    const [spots, zones] = await Promise.all([
+      PP.api("/api/parking"),
+      PP.api("/api/zones").catch(() => []),
+    ]);
+    updateOfficerMap(spots, zones);
     const select = document.getElementById("finder-zone-select");
     const zoneCode = select ? select.value || "Z1" : "Z1";
     let distMap = {};
@@ -14,7 +57,7 @@ async function loadParkingPanel() {
       (ranked.all_ranked || []).forEach((r) => { distMap[r.id] = Math.round(r.distance_m || 0); });
     } catch {}
 
-    listEl.innerHTML = spots
+    listEl.innerHTML = spots.slice(0, 8)
       .map((s) => {
         const dist = distMap[s.id] != null ? ` · ~${distMap[s.id]}m` : "";
         const openTxt = s.is_free ? `${s.free_spots}/${s.capacity} free` : `0/${s.capacity} free`;
@@ -22,7 +65,7 @@ async function loadParkingPanel() {
         <div class="parking-item">
           <div>
             <h4>${PP.escapeHtml(s.code)} · ${PP.escapeHtml(s.name)}</h4>
-            <p>${PP.escapeHtml(s.address)}${dist}</p>
+            <p>${PP.escapeHtml(s.area || s.address)}${dist}</p>
             <p><strong>${openTxt}</strong> · ${PP.escapeHtml(s.fee_note)}</p>
           </div>
           <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex-shrink:0;">

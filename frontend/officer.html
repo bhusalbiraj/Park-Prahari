@@ -6,6 +6,7 @@
   <title>Officer Dashboard — Park Prahari</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="vendor/leaflet.css" />
 </head>
 <body>
   <div class="demo-ribbon">
@@ -66,6 +67,13 @@
 
     <div class="dashboard-layout">
       <section>
+        <div class="card" style="padding:12px; margin-bottom:16px;">
+          <div class="card-title" style="margin-bottom:8px;">
+            <span>Kathmandu Live Map (OSM · No API key)</span>
+            <a href="parking.html" class="badge badge-free" style="text-decoration:none;">All parking →</a>
+          </div>
+          <div id="officer-map" class="map-compact"></div>
+        </div>
         <div class="tab-bar" id="status-tabs">
           <button class="tab-btn active" data-status="pending">Pending</button>
           <button class="tab-btn" data-status="warning">Warning Timer</button>
@@ -134,8 +142,10 @@
     <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
   </footer>
 
+  <script src="vendor/leaflet.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/map-utils.js"></script>
   <script src="js/officer.js"></script>
   <script src="js/parking.js"></script>
   <script src="js/simulate.js"></script>

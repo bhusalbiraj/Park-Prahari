@@ -6,7 +6,7 @@
   <title>Hotspot Heatmap — Park Prahari</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="vendor/leaflet.css" />
 </head>
 <body>
   <div class="demo-ribbon">
@@ -61,8 +61,8 @@
         <strong>Legend:</strong>
         <span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#d99116;margin-right:4px;"></span>No-Parking</span>
         <span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#9e1b32;margin-right:4px;"></span>Footpath Blocked (पैदल मार्ग अवरुद्ध)</span>
-        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#143a6b;color:#fff;font-weight:800;font-size:10px;border:1px solid #f2b632;margin-right:4px;">P</span>Free Parking (shows open spots)</span>
-        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#8b2635;color:#fff;font-weight:800;font-size:10px;border:1px solid #f2b632;margin-right:4px;">P</span>Full Parking</span>
+        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#18794e;color:#fff;font-weight:800;font-size:10px;border:1px solid #ecfdf3;margin-right:4px;">P</span>Free Parking (shows open spots)</span>
+        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#b42318;color:#fff;font-weight:800;font-size:10px;border:1px solid #fef3f2;margin-right:4px;">P</span>Full Parking</span>
       </div>
     </div>
 
@@ -96,10 +96,11 @@
     <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
   </footer>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/leaflet-heat.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/map-utils.js"></script>
   <script src="js/heatmap.js"></script>
 </body>
 </html>
