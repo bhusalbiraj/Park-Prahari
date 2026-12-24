@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
 from backend.db import get_connection, init_db
 from backend.services.nepal import ad_to_bs_dict, get_default_fine_npr, normalise_plate
 from backend.services.notifications import build_warning_parts
-from backend.services.parking import haversine_meters
+from backend.services.parking import find_nearest_free_spots, haversine_meters
 
 # Nepal Standard Time (+05:45)
 NPT = timezone(timedelta(hours=5, minutes=45))
@@ -188,6 +188,7 @@ def seed_database(reset: bool = False) -> None:
                 z = zone_map[zcode]
                 s = spot_map[scode]
                 dist_m = haversine_meters(z["lat"], z["lng"], s["lat"], s["lng"])
+                nearest_5 = find_nearest_free_spots(conn, z["lat"], z["lng"], limit=5)
                 s_with_dist = {**s, "distance_m": dist_m}
                 created = iso_hours_ago(h_ago)
                 date_bs = ad_to_bs_dict(created)["bs_en"]
@@ -201,6 +202,7 @@ def seed_database(reset: bool = False) -> None:
                     zone_type=z["zone_type"],
                     warn_seconds=z["warn_seconds"],
                     nearest_spot=s_with_dist,
+                    nearest_spots=nearest_5,
                     repeat_count=prior_count,
                     fine_npr=fine_npr,
                 )
