@@ -79,10 +79,9 @@ def match_plate_against_records(
     for rec in records:
         rec_key = rec.get("plate_key") or normalise_plate(rec.get("plate", ""))
         compact_rec = rec_key.replace(" ", "")
-        # Compare both spaced and compact forms and take the higher score so minor spacing glitches don't hurt
-        s_spaced = _similarity_score(norm_query, rec_key)
-        s_compact = _similarity_score(compact_query, compact_rec)
-        score = max(s_spaced, s_compact)
+        # Compare compact normalized strings (no spaces) so spaces don't artificially inflate similarity
+        # on a 1-digit OCR error (e.g. BA1PA2348 vs BA1PA2345 -> 88.9%, prompting confirmation).
+        score = _similarity_score(compact_query, compact_rec)
         scored.append((score, rec))
 
     scored.sort(key=lambda item: item[0], reverse=True)

@@ -32,8 +32,10 @@ if str(PROJECT_ROOT) not in sys.path:
 
 load_dotenv(PROJECT_ROOT / ".env")
 
-from detection.detector import VehicleDetector, crop_vehicle, draw_detections
-from detection.plate_ocr import read_plate_from_crop, save_violation_photo
+from detection.debug_utils import DebugStageWriter
+from detection.detector import VehicleDetector, draw_detections
+from detection.plate_ocr import read_plate_pipeline, save_violation_photo
+from detection.plate_voter import PlateVoter
 from detection.zones import ZoneTimerManager, draw_zones, load_zones
 
 DEFAULT_BACKEND = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
@@ -204,6 +206,8 @@ def run_video_loop(args: argparse.Namespace, client: BackendClient) -> None:
     detector = VehicleDetector(model_name=args.model, conf=args.conf)
     detector.load()
     timers = ZoneTimerManager(exit_grace_seconds=2.0)
+    voter = PlateVoter()
+    debug_writer = DebugStageWriter("camera", enabled=args.debug)
 
     cap = cv2.VideoCapture(source_val)
     if not cap.isOpened():
@@ -225,7 +229,7 @@ def run_video_loop(args: argparse.Namespace, client: BackendClient) -> None:
             detections = detector.detect_and_track(frame)
             det_by_track = {d.track_id: d for d in detections}
 
-            # Check which zone each vehicle's tire anchor falls into
+            # Check which zone each vehicle's bottom-centre tyre anchor falls into
             hits = []
             for det in detections:
                 ax, ay = det.anchor_point
@@ -233,29 +237,58 @@ def run_video_loop(args: argparse.Namespace, client: BackendClient) -> None:
                     if zone.contains_point(ax, ay, w, h):
                         hits.append((det.track_id, zone))
 
+            # Collect multi-frame plate votes for vehicles actively inside a zone
+            if frame_idx % 5 == 0:
+                for tid, _zone in hits:
+                    det = det_by_track.get(tid)
+                    if det is not None:
+                        res = read_plate_pipeline(
+                            frame,
+                            det.bbox,
+                            debug_writer=debug_writer,
+                            debug_label=f"t{tid}_f{frame_idx}",
+                        )
+                        if res.ocr_method == "ocr" and res.normalized_plate:
+                            voter.add_reading(tid, res.raw_text, res.confidence, method=res.locator_method)
+
             now = time.monotonic()
             events = timers.update(hits, now=now)
 
-            # 1) Entered zone -> read plate & start warning countdown
+            # 1) Entered zone -> read plate (with staged pipeline) & start warning countdown
             for timer in events["entered"]:
                 det = det_by_track.get(timer.track_id)
                 default_plate = args.default_plate
                 plate = default_plate
                 method = "mock_fallback"
+                conf_score = 0.0
                 if det is not None:
-                    crop = crop_vehicle(frame, det.bbox)
-                    plate, method = read_plate_from_crop(
-                        crop,
-                        fallback_prompt=args.manual_plate,
-                        default_plate=default_plate,
+                    res = read_plate_pipeline(
+                        frame,
+                        det.bbox,
+                        debug_writer=debug_writer,
+                        debug_label=f"enter_t{timer.track_id}",
                     )
+                    if res.ocr_method == "ocr" and res.normalized_plate:
+                        voter.add_reading(timer.track_id, res.raw_text, res.confidence, method=res.locator_method)
+                        voted = voter.best_plate(timer.track_id)
+                        plate = voted.normalized if voted else res.normalized_plate
+                        method = res.locator_method
+                        conf_score = voted.confidence if voted else res.confidence
+                    elif args.manual_plate:
+                        try:
+                            entered = input("[OCR fallback] Enter plate number (blank to skip): ").strip()
+                            if entered:
+                                plate = entered
+                                method = "manual"
+                        except EOFError:
+                            pass
                 timer.plate = plate
                 v = client.create_violation(
                     plate=plate,
                     zone_code=timer.zone.code,
                     track_id=timer.track_id,
                     source="video" if isinstance(source_val, str) else "camera",
-                    note=f"Detected via YOLO ({method})",
+                    note=f"Detected via YOLO (locator={method}, conf={conf_score:.2f})",
                     escalate_immediately=False,
                     warn_seconds=timer.zone.warn_seconds,
                 )
@@ -325,6 +358,7 @@ def main() -> None:
     parser.add_argument("--manual-plate", action="store_true", help="Prompt in terminal if OCR fails")
     parser.add_argument("--loop", action="store_true", help="Loop the demo video continuously")
     parser.add_argument("--headless", action="store_true", help="Disable OpenCV preview window")
+    parser.add_argument("--debug", action="store_true", help="Save stage crops/variants to debug/ folder")
 
     # Simulation mode flags
     parser.add_argument("--simulate", action="store_true", help="Simulate a detection without any video")

@@ -1,13 +1,17 @@
 """Reusable frame-sampling detection pipeline for uploaded videos (and future live cameras).
 
-This module reuses VehicleDetector, Zone, draw_zones, draw_detections, and plate_ocr.
-To adapt it to a live camera stream later, pass `cv2.VideoCapture(0)` or an RTSP URL
-into `iter_sampled_frames(...)` instead of a file path.
+Combines:
+  - Multiple zones per video (`no_parking` red, `footpath` orange)
+  - Bottom-centre (tyre) point inside-polygon testing
+  - Per-vehicle zone colouring and live countdown labels on the preview frame
+  - Sharpness-aware multi-frame sampling + staged plate reading + confidence voting
+  - Optional debug dumps to debug/ (gitignored)
 """
 
 from __future__ import annotations
 
 from datetime import datetime
+import os
 from pathlib import Path
 from typing import Iterator
 import uuid
@@ -15,9 +19,18 @@ import uuid
 import cv2
 import numpy as np
 
-from detection.detector import VehicleDetection, VehicleDetector, crop_vehicle, draw_detections
-from detection.plate_ocr import clean_plate_text, locate_plate_candidates, read_plate_detailed
-from detection.zones import Zone, draw_zones
+from detection.debug_utils import DebugStageWriter
+from detection.plate_ocr import PlateReadResult, detect_script, get_ocr_status, read_plate_pipeline
+from detection.plate_voter import PlateVoter
+from detection.vehicle_detector import VehicleDetection, VehicleDetector, crop_vehicle, draw_detections
+from detection.zones import Zone
+
+# BGR colours matching the frontend zone picker:
+# No Parking = red, Footpath Blocked = orange
+ZONE_BGR_COLORS = {
+    "no_parking": (48, 48, 218),   # red
+    "footpath": (22, 132, 240),    # orange
+}
 
 
 def iter_sampled_frames(
@@ -25,10 +38,7 @@ def iter_sampled_frames(
     sample_fps: float = 3.0,
     max_samples: int = 90,
 ) -> Iterator[tuple[int, float, np.ndarray]]:
-    """Yield (frame_index, timestamp_sec, frame) at roughly `sample_fps` frames/sec.
-
-    Sampling keeps CPU laptop processing fast (2–5 fps is plenty for parked vehicles).
-    """
+    """Yield (frame_index, timestamp_sec, frame) at roughly `sample_fps` frames/sec."""
     native_fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     if native_fps <= 0 or native_fps > 240:
         native_fps = 25.0
@@ -73,24 +83,8 @@ def inspect_video(video_path: Path, preview_out: Path) -> dict:
         cap.release()
 
 
-def _crop_plate_candidate(frame: np.ndarray, bbox: tuple[int, int, int, int]) -> np.ndarray:
-    """Crop the generous lower-middle vehicle region so plates are never sliced off."""
-    h, w = frame.shape[:2]
-    x1, y1, x2, y2 = bbox
-    bw = max(1, x2 - x1)
-    bh = max(1, y2 - y1)
-    px1 = max(0, x1 + int(bw * 0.04))
-    px2 = min(w, x2 - int(bw * 0.04))
-    py1 = max(0, y1 + int(bh * 0.30))
-    py2 = min(h, y2 - int(bh * 0.04))
-    crop = frame[py1:py2, px1:px2]
-    if crop.size == 0:
-        return crop_vehicle(frame, bbox)
-    return crop.copy()
-
-
 def _vehicle_sharpness_score(frame: np.ndarray, bbox: tuple[int, int, int, int]) -> float:
-    """Estimate frame clarity × vehicle size so OCR prefers the clearest frames."""
+    """Estimate frame clarity x vehicle size so OCR prefers the clearest frames."""
     v = crop_vehicle(frame, bbox, pad=0)
     if v.size == 0:
         return 0.0
@@ -100,30 +94,60 @@ def _vehicle_sharpness_score(frame: np.ndarray, bbox: tuple[int, int, int, int])
     return lap * (area ** 0.35)
 
 
+def _draw_zones_colored(frame: np.ndarray, zones: list[Zone], alpha: float = 0.22) -> np.ndarray:
+    """Draw multiple zones using red (no_parking) and orange (footpath) semi-transparent fills."""
+    h, w = frame.shape[:2]
+    overlay = frame.copy()
+    for zone in zones:
+        color = ZONE_BGR_COLORS.get(zone.zone_type, (48, 48, 218))
+        poly = zone.pixel_polygon(w, h)
+        if len(poly) < 3:
+            continue
+        cv2.fillPoly(overlay, [poly], color)
+        cv2.polylines(frame, [poly], isClosed=True, color=color, thickness=2)
+        lx, ly = int(poly[0][0]), max(22, int(poly[0][1]) - 8)
+        mins = zone.warn_seconds / 60.0
+        wait_label = f"{mins:.1f}m" if mins >= 1 else f"{zone.warn_seconds}s"
+        tag = f"{zone.name or zone.code} ({wait_label})"
+        cv2.putText(frame, tag, (lx, ly), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(frame, tag, (lx, ly), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
+    return frame
+
+
 def analyze_video_pipeline(
     video_path: Path,
-    zone: Zone,
+    zone: Zone | list[Zone],
     out_dir: Path,
     job_id: str,
     sample_fps: float = 3.0,
     min_seconds: float = 2.0,
     conf: float = 0.30,
+    debug: bool | None = None,
+    max_plate_reads_per_track: int = 8,
 ) -> dict:
-    """Run Steps 2–4 of the Check a Video pipeline on a recorded video.
+    """Run staged detection, multi-zone tracking, OCR voting, and preview rendering."""
+    zones = zone if isinstance(zone, list) else [zone]
+    primary_zone = zones[0]
 
-    Returns detailed step data plus saved image filenames inside `out_dir`.
-    """
     out_dir.mkdir(parents=True, exist_ok=True)
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise ValueError(f"Could not open video file: {video_path.name}")
 
+    debug_on = (os.getenv("DEBUG_PLATES", "0") == "1") if debug is None else bool(debug)
+    debug_writer = DebugStageWriter(session_name=job_id, enabled=debug_on)
+
     detector = VehicleDetector(conf=conf)
     detector_error: str | None = None
     try:
         detector.load()
+        detector.reset_tracker()
     except Exception as exc:
         detector_error = str(exc)
+
+    voter = PlateVoter()
+    ocr_info = get_ocr_status()
 
     sampled_count = 0
     total_vehicle_hits = 0
@@ -131,48 +155,105 @@ def analyze_video_pipeline(
     best_detection_frame: np.ndarray | None = None
     best_detection_list: list[VehicleDetection] = []
     best_frame_time: float = 0.0
+    best_frame_labels: dict[str, tuple[str, tuple[int, int, int]]] = {}
 
-    # Track dwell time and keep up to 3 sharpest frames per vehicle track
-    first_seen_in_zone: dict[str, float] = {}
-    last_seen_in_zone: dict[str, float] = {}
-    best_zone_hit: tuple[float, float, VehicleDetection, np.ndarray] | None = None
+    first_seen_in_zone: dict[tuple[str, str], float] = {}
+    last_seen_in_zone: dict[tuple[str, str], float] = {}
+    zone_hit_counts: dict[str, int] = {z.code: 0 for z in zones}
+    best_zone_hit: tuple[float, float, VehicleDetection, np.ndarray, Zone] | None = None
+    plate_reads_done: dict[str, int] = {}
+    best_plate_result: dict[str, PlateReadResult] = {}
     track_samples: dict[str, list[tuple[float, float, VehicleDetection, np.ndarray]]] = {}
 
     try:
         if detector_error is None:
-            for _, t_sec, frame in iter_sampled_frames(cap, sample_fps=sample_fps):
+            for frame_idx, t_sec, frame in iter_sampled_frames(cap, sample_fps=sample_fps):
                 sampled_count += 1
                 h, w = frame.shape[:2]
                 dets = detector.detect_and_track(frame)
-                if dets:
-                    total_vehicle_hits += len(dets)
-                    if len(dets) >= len(best_detection_list):
-                        best_detection_list = dets
-                        best_detection_frame = frame.copy()
-                        best_frame_time = t_sec
-                    for d in dets:
-                        vehicle_type_counts[d.class_name] = (
-                            vehicle_type_counts.get(d.class_name, 0) + 1
+                if not dets:
+                    continue
+
+                total_vehicle_hits += len(dets)
+                frame_labels: dict[str, tuple[str, tuple[int, int, int]]] = {}
+
+                for d in dets:
+                    vehicle_type_counts[d.display_name] = vehicle_type_counts.get(d.display_name, 0) + 1
+                    sharp = _vehicle_sharpness_score(frame, d.bbox)
+                    lst = track_samples.setdefault(d.track_id, [])
+                    if len(lst) < 3 or sharp > lst[-1][0]:
+                        lst.append((sharp, t_sec, d, frame.copy()))
+                        lst.sort(key=lambda item: item[0], reverse=True)
+                        del lst[3:]
+
+                    ax, ay = d.anchor_point  # bottom-centre point (where wheels touch road)
+                    matched_zone: Zone | None = None
+                    for z in zones:
+                        if z.contains_point(ax, ay, w, h):
+                            matched_zone = z
+                            break
+
+                    if matched_zone is not None:
+                        zone_hit_counts[matched_zone.code] = zone_hit_counts.get(matched_zone.code, 0) + 1
+                        key = (d.track_id, matched_zone.code)
+                        if key not in first_seen_in_zone:
+                            first_seen_in_zone[key] = t_sec
+                        last_seen_in_zone[key] = t_sec
+                        dwell = round(last_seen_in_zone[key] - first_seen_in_zone[key], 1)
+                        remaining = max(0.0, matched_zone.warn_seconds - dwell)
+                        color = ZONE_BGR_COLORS.get(matched_zone.zone_type, (48, 48, 218))
+                        label_text = (
+                            f"#{d.track_id} {matched_zone.name or matched_zone.code} {remaining:.0f}s left"
+                            if remaining > 0
+                            else f"#{d.track_id} {matched_zone.name or matched_zone.code} ALERT"
                         )
-                        tid = d.track_id
-                        sharp = _vehicle_sharpness_score(frame, d.bbox)
-                        lst = track_samples.setdefault(tid, [])
-                        if len(lst) < 3 or sharp > lst[-1][0]:
-                            lst.append((sharp, t_sec, d, frame.copy()))
-                            lst.sort(key=lambda item: item[0], reverse=True)
-                            del lst[3:]
-                        ax, ay = d.anchor_point
-                        if zone.contains_point(ax, ay, w, h):
-                            if tid not in first_seen_in_zone:
-                                first_seen_in_zone[tid] = t_sec
-                            last_seen_in_zone[tid] = t_sec
-                            dwell = round(last_seen_in_zone[tid] - first_seen_in_zone[tid], 1)
-                            # Keep the longest-dwelling (or highest-confidence) vehicle in zone
-                            score = (dwell, d.confidence)
-                            if best_zone_hit is None or score > (best_zone_hit[0], best_zone_hit[2].confidence):
-                                best_zone_hit = (dwell, t_sec, d, frame.copy())
+                        frame_labels[d.track_id] = (label_text, color)
+
+                        score = (dwell, d.confidence)
+                        if best_zone_hit is None or score > (best_zone_hit[0], best_zone_hit[2].confidence):
+                            best_zone_hit = (dwell, t_sec, d, frame.copy(), matched_zone)
+
+                        if plate_reads_done.get(d.track_id, 0) < max_plate_reads_per_track:
+                            plate_reads_done[d.track_id] = plate_reads_done.get(d.track_id, 0) + 1
+                            res = read_plate_pipeline(
+                                frame,
+                                d.bbox,
+                                debug_writer=debug_writer,
+                                debug_label=f"t{d.track_id}_f{frame_idx}",
+                            )
+                            if res.ocr_method == "ocr" and res.normalized_plate:
+                                voter.add_reading(
+                                    d.track_id,
+                                    res.raw_text,
+                                    res.confidence,
+                                    method=res.locator_method,
+                                    variant=res.best_variant,
+                                )
+                            prev = best_plate_result.get(d.track_id)
+                            if prev is None or (res.confidence, res.locator_confidence) > (
+                                prev.confidence,
+                                prev.locator_confidence,
+                            ):
+                                best_plate_result[d.track_id] = res
+                    else:
+                        frame_labels[d.track_id] = (f"#{d.track_id} {d.display_name}", (60, 195, 100))
+
+                has_zone_vehicle = any(
+                    z.contains_point(d.anchor_point[0], d.anchor_point[1], w, h)
+                    for d in dets
+                    for z in zones
+                )
+                prev_score = (
+                    1 if best_detection_frame is not None and any("left" in lbl or "ALERT" in lbl for lbl, _ in best_frame_labels.values()) else 0,
+                    len(best_detection_list),
+                )
+                cur_score = (1 if has_zone_vehicle else 0, len(dets))
+                if best_detection_frame is None or cur_score >= prev_score:
+                    best_detection_list = dets
+                    best_detection_frame = frame.copy()
+                    best_frame_time = t_sec
+                    best_frame_labels = frame_labels
         else:
-            # Save frame 0 so the user can still inspect the video and use manual entry
             ok, frame = cap.read()
             if ok and frame is not None:
                 best_detection_frame = frame.copy()
@@ -180,39 +261,35 @@ def analyze_video_pipeline(
     finally:
         cap.release()
 
-    # Step 2 image: frame with zone overlay + all detected vehicle boxes
     det_frame_name = f"{job_id}_detected.jpg"
     if best_detection_frame is not None:
         vis = best_detection_frame.copy()
-        draw_zones(vis, [zone])
+        _draw_zones_colored(vis, zones)
         if best_detection_list:
-            draw_detections(vis, best_detection_list)
+            draw_detections(vis, best_detection_list, best_frame_labels)
         cv2.imwrite(str(out_dir / det_frame_name), vis, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
     else:
         det_frame_name = ""
 
-    # Step 3 & 4: offending vehicle, snapshot, plate crop, and EasyOCR attempt
     offender_found = False
     offender_det: VehicleDetection | None = None
     offender_dwell = 0.0
     offender_time = 0.0
     offender_frame: np.ndarray | None = None
+    offender_zone: Zone = primary_zone
     zone_note = ""
 
     if best_zone_hit is not None:
-        offender_dwell, offender_time, offender_det, offender_frame = best_zone_hit
-        # Treat a single-frame hit as found for very short clips if user lowered min_seconds
+        offender_dwell, offender_time, offender_det, offender_frame, offender_zone = best_zone_hit
+        offender_found = True
         if offender_dwell >= min_seconds or min_seconds <= 0:
-            offender_found = True
-            zone_note = f"{offender_det.class_name} stayed inside {zone.code} for ~{offender_dwell}s"
+            zone_note = f"{offender_det.display_name} stayed inside {offender_zone.name or offender_zone.code} for ~{offender_dwell}s"
         else:
-            offender_found = True
             zone_note = (
-                f"{offender_det.class_name} seen inside {zone.code} for ~{offender_dwell}s "
+                f"{offender_det.display_name} seen inside {offender_zone.name or offender_zone.code} for ~{offender_dwell}s "
                 f"(below {min_seconds}s target — please review manually)"
             )
     elif best_detection_list and best_detection_frame is not None:
-        # Helpful fallback: pick the largest detected vehicle so OCR/manual review can still run
         offender_det = max(
             best_detection_list,
             key=lambda d: (d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1]),
@@ -220,8 +297,8 @@ def analyze_video_pipeline(
         offender_frame = best_detection_frame
         offender_time = best_frame_time
         zone_note = (
-            f"No vehicle center stayed strictly inside {zone.code}. "
-            "Showing largest detected vehicle — adjust the zone polygon or continue manually."
+            "No vehicle bottom-centre stayed inside any zone. "
+            "Showing largest detected vehicle — adjust the zone or draw the plate box manually."
         )
     else:
         zone_note = (
@@ -232,26 +309,33 @@ def analyze_video_pipeline(
 
     plate_crop_name = ""
     evidence_name = ""
+    raw_frame_name = f"{job_id}_offender_raw.jpg"
     ocr_plate = ""
-    ocr_raw_text = ""
-    ocr_script = ""
-    ocr_confidence = 0.0
-    ocr_reader = ""
-    ocr_candidates: list[dict] = []
+    raw_ocr_text = ""
+    ocr_script = "en"
     ocr_method = "manual_needed"
+    locator_method = "contour"
+    plate_confidence = 0.0
     ocr_confident = False
+    plate_debug_summary: dict = {}
+    ocr_candidates: list[dict] = []
+    vote_info: dict | None = None
 
     if offender_det is not None and offender_frame is not None:
-        # Save full annotated evidence snapshot
+        cv2.imwrite(str(out_dir / raw_frame_name), offender_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+
         ev = offender_frame.copy()
-        draw_zones(ev, [zone], alpha=0.18)
+        _draw_zones_colored(ev, zones, alpha=0.18)
         x1, y1, x2, y2 = offender_det.bbox
-        cv2.rectangle(ev, (x1, y1), (x2, y2), (50, 27, 158), 3)
+        zone_color = ZONE_BGR_COLORS.get(offender_zone.zone_type, (48, 48, 218))
+        cv2.rectangle(ev, (x1, y1), (x2, y2), zone_color, 3)
+        ax, ay = int(offender_det.anchor_point[0]), int(offender_det.anchor_point[1])
+        cv2.circle(ev, (ax, ay), 6, zone_color, -1)
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cv2.rectangle(ev, (0, 0), (ev.shape[1], 36), (20, 58, 107), -1)
         cv2.putText(
             ev,
-            f"PARK PRAHARI (DEMO) | {zone.code} ({zone.zone_type}) | t={offender_time}s | {stamp}",
+            f"PARK PRAHARI (MOCK) | {offender_zone.code} ({offender_zone.zone_type}) | t={offender_time}s | {stamp}",
             (12, 23),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.52,
@@ -262,80 +346,105 @@ def analyze_video_pipeline(
         evidence_name = f"{job_id}_evidence_{uuid.uuid4().hex[:6]}.jpg"
         cv2.imwrite(str(out_dir / evidence_name), ev, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
-        # Try up to 3 clearest frames of the offending vehicle with localized dual-script OCR
-        frames_to_try = track_samples.get(offender_det.track_id) or [(0.0, offender_time, offender_det, offender_frame)]
-        best_ocr: dict | None = None
-        all_frame_cands: dict[str, dict] = {}
-        vote_counts: dict[str, int] = {}
+        # Try sharpest saved frames for this vehicle if we didn't get readings yet
+        if offender_det.track_id not in best_plate_result:
+            for _s, _t, sd, sf in track_samples.get(offender_det.track_id, [(0.0, offender_time, offender_det, offender_frame)]):
+                res = read_plate_pipeline(
+                    sf,
+                    sd.bbox,
+                    debug_writer=debug_writer,
+                    debug_label=f"sharp_t{sd.track_id}",
+                )
+                if res.ocr_method == "ocr" and res.normalized_plate:
+                    voter.add_reading(sd.track_id, res.raw_text, res.confidence, method=res.locator_method)
+                prev = best_plate_result.get(offender_det.track_id)
+                if prev is None or (res.confidence, res.locator_confidence) > (prev.confidence, prev.locator_confidence):
+                    best_plate_result[offender_det.track_id] = res
 
-        for _, _, fdet, fimg in frames_to_try[:2]:
-            v_crop = crop_vehicle(fimg, fdet.bbox, pad=4)
-            cand_crops = locate_plate_candidates(v_crop, max_boxes=2)
-            fallback_crop = _crop_plate_candidate(fimg, fdet.bbox)
-            res = read_plate_detailed(fallback_crop, candidate_crops=cand_crops or None)
-            for c in res.get("candidates", []):
-                pk = c["plate"]
-                vote_counts[pk] = vote_counts.get(pk, 0) + 1
-                if pk not in all_frame_cands or c["score"] > all_frame_cands[pk]["score"]:
-                    all_frame_cands[pk] = dict(c)
-            if res.get("method") == "ocr" and res.get("plate"):
-                if best_ocr is None or (res["candidates"][0]["score"] > best_ocr["candidates"][0]["score"]):
-                    best_ocr = res
-                # Fast exit if we already got a super crisp reading
-                if res["candidates"] and res["candidates"][0]["score"] >= 0.90:
-                    break
+        plate_res = best_plate_result.get(offender_det.track_id)
+        if plate_res is None:
+            plate_res = read_plate_pipeline(
+                offender_frame,
+                offender_det.bbox,
+                debug_writer=debug_writer,
+                debug_label=f"offender_t{offender_det.track_id}",
+            )
 
-        # Cross-frame majority agreement tie-breaker
-        if all_frame_cands:
-            for pk, cand in all_frame_cands.items():
-                if vote_counts.get(pk, 0) >= 2:
-                    cand["score"] = round(cand["score"] + 0.08 * (vote_counts[pk] - 1), 3)
-            ranked_all = sorted(all_frame_cands.values(), key=lambda x: x["score"], reverse=True)
-            ocr_candidates = ranked_all[:5]
+        if plate_res.plate_crop is not None and plate_res.plate_crop.size > 0:
+            plate_crop_name = f"{job_id}_plate.jpg"
+            cv2.imwrite(str(out_dir / plate_crop_name), plate_res.plate_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
 
-        winning_crop = None
-        if best_ocr is not None and best_ocr.get("plate"):
-            top_plate = ocr_candidates[0] if ocr_candidates else best_ocr["candidates"][0]
-            ocr_plate = clean_plate_text(top_plate["plate"])
-            ocr_raw_text = top_plate["raw_text"]
-            ocr_script = top_plate["script"]
-            ocr_confidence = float(top_plate["confidence"])
-            ocr_reader = top_plate["reader"]
+        locator_method = plate_res.locator_method
+        plate_debug_summary = plate_res.to_summary_dict()
+        ocr_candidates = plate_res.candidates[:6]
+
+        voted = voter.best_plate(offender_det.track_id)
+        if voted is not None:
+            ocr_plate = voted.normalized
+            raw_ocr_text = voted.raw_text
+            ocr_script = detect_script(raw_ocr_text)
+            plate_confidence = round(voted.confidence, 4)
+            locator_method = voted.method
             ocr_method = "ocr"
-            ocr_confident = len(ocr_plate) >= 5 and ocr_confidence >= 0.25
-            winning_crop = best_ocr.get("crop")
+            ocr_confident = voted.confidence >= 0.70
+            vote_info = {
+                "vote_count": voted.vote_count,
+                "total_observations": voted.total_observations,
+                "tallies": voted.all_tallies,
+            }
+        elif plate_res.ocr_method == "ocr" and plate_res.normalized_plate:
+            ocr_plate = plate_res.normalized_plate
+            raw_ocr_text = plate_res.raw_text
+            ocr_script = plate_res.script
+            plate_confidence = round(plate_res.confidence, 4)
+            ocr_method = "ocr"
+            ocr_confident = plate_res.confidence >= 0.70
         else:
-            winning_crop = _crop_plate_candidate(offender_frame, offender_det.bbox)
-
-        # Save the tight winning plate crop (or generous fallback) for Step 4 preview
-        plate_crop_name = f"{job_id}_plate.jpg"
-        if winning_crop is not None and winning_crop.size > 0:
-            cv2.imwrite(str(out_dir / plate_crop_name), winning_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+            ocr_plate = ""
+            raw_ocr_text = plate_res.raw_text
+            plate_confidence = round(plate_res.locator_confidence, 4) if plate_res.locator_method == "model" else 0.0
+            ocr_method = "manual_needed"
+            ocr_confident = False
+    else:
+        raw_frame_name = ""
 
     return {
         "job_id": job_id,
         "sampled_frames": sampled_count,
         "sample_fps": sample_fps,
         "detector_error": detector_error,
+        "ocr_available": ocr_info.get("available", False),
+        "ocr_status_reason": ocr_info.get("reason", ""),
         "vehicle_count_in_key_frame": len(best_detection_list),
         "total_vehicle_hits": total_vehicle_hits,
         "vehicle_type_counts": vehicle_type_counts,
+        "zone_hit_counts": zone_hit_counts,
+        "matched_zone_code": offender_zone.code,
+        "matched_zone_name": offender_zone.name,
+        "matched_zone_type": offender_zone.zone_type,
         "detection_frame_file": det_frame_name,
         "detection_frame_time": best_frame_time,
+        "offender_raw_frame_file": raw_frame_name,
         "vehicle_in_zone": best_zone_hit is not None,
         "offender_found": offender_found,
-        "offender_vehicle_type": offender_det.class_name if offender_det else None,
+        "offender_vehicle_type": offender_det.display_name if offender_det else None,
+        "offender_vehicle_bbox": list(offender_det.bbox) if offender_det else None,
         "offender_dwell_sec": offender_dwell,
         "offender_time_sec": offender_time,
         "zone_note": zone_note,
         "plate_crop_file": plate_crop_name,
         "evidence_file": evidence_name,
         "ocr_plate": ocr_plate,
-        "ocr_raw_text": ocr_raw_text,
+        "raw_ocr_text": raw_ocr_text,
+        "ocr_raw_text": raw_ocr_text,
         "ocr_script": ocr_script,
-        "ocr_confidence": round(ocr_confidence, 3),
-        "ocr_reader": ocr_reader,
+        "ocr_confidence": plate_confidence,
+        "plate_confidence": plate_confidence,
         "ocr_candidates": ocr_candidates,
+        "locator_method": locator_method,
         "ocr_method": ocr_method,
         "ocr_confident": ocr_confident,
+        "plate_details": plate_debug_summary,
+        "vote_info": vote_info,
+        "debug_dir": str(debug_writer.session_dir) if debug_writer.enabled else None,
     }

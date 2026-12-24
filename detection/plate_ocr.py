@@ -1,23 +1,19 @@
-"""Dual-script (English + Nepali Devanagari) license plate detection & OCR.
+"""Unified staged plate reader + script detection + snapshot saving.
 
-Why two EasyOCR readers?
-- EasyOCR's `['en']` model (`english_g2.pth`) is razor-sharp on Latin/embossed
-  plates (e.g. `Ba 1 Pa 2345`, `KMI 77EV`).
-- EasyOCR's `['ne', 'en']` model (`devanagari.pth`) can read Devanagari plates
-  (e.g. `बा १ प २३४५`), but often mangles English plates into mixed-script
-  characters (e.g. `KII T७EV`).
-
-This module locates rectangular plate regions with OpenCV, preprocesses crops,
-runs BOTH readers when available, scores script consistency and plate structure,
-and returns the cleanest English or Devanagari plate reading.
+Connects:
+  Stage 2: detection/plate_locator.py    (model -> contour -> manual)
+  Stage 3: detection/plate_preprocess.py (pad, gray, >=300px, CLAHE, denoise, adaptive, deskew)
+  Stage 4: detection/plate_ocr_engine.py (EasyOCR ['en', 'ne'], A-Z/0-9 English pass)
+  Stage 6: backend/services/nepal.py     (normalise_plate)
+  Debug  : detection/debug_utils.py      (saves crops & variants to debug/ when enabled)
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime
 import os
 from pathlib import Path
-import re
 import sys
 
 import cv2
@@ -29,496 +25,169 @@ if str(PROJECT_ROOT) not in sys.path:
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
 
 from backend.services.nepal import normalise_plate
-
-# Cached lazy singletons so EasyOCR loads each model only once per process
-_EN_READER = None
-_NE_READER = None
-_EN_LOAD_ERROR: str | None = None
-_NE_LOAD_ERROR: str | None = None
-_OCR_LANGS_LOADED: list[str] = []
-
-_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
-_LATIN_RE = re.compile(r"[A-Za-z]")
-_MIXED_TOKEN_RE = re.compile(r"(?:[A-Za-z][\u0900-\u097F]|[\u0900-\u097F][A-Za-z])")
-_NEPAL_PLATE_RE = re.compile(
-    r"^(?:SUDURPASCHIM|BAGMATI|GANDAKI|LUMBINI|KARNALI|PRADESH|MADHESH|KOSHI|PR|BA|KO|LU|ME|DHA|BHE|RA|SE|NA|JA|GA)"
-    r"[0-9]{1,6}(?:CHA|KHA|JHA|DHA|BHE|PA|KA|GA|JA|NA|SA|MA|YA|RA|WA|HA)[0-9]{1,5}$"
-)
-_GENERAL_PLATE_RE = re.compile(r"^[A-Z0-9]{5,12}$")
-
-
-def clean_plate_text(raw: str) -> str:
-    """Normalise Nepali Devanagari or Latin embossed plate text for matching."""
-    return normalise_plate(raw)
+from detection.debug_utils import DebugStageWriter
+from detection.plate_locator import PlateLocation, locate_plate, locate_plate_manual
+from detection.plate_ocr_engine import OCRCandidate, get_ocr_reader, get_ocr_status, run_ocr_on_variants
+from detection.plate_preprocess import preprocess_plate_variants
 
 
 def detect_script(raw: str) -> str:
-    """Classify OCR text as 'ne', 'en', or 'mixed'."""
-    has_dev = bool(_DEVANAGARI_RE.search(raw or ""))
-    has_lat = bool(_LATIN_RE.search(raw or ""))
+    """Return 'ne', 'en', or 'mixed' depending on characters present in `raw`."""
+    has_dev = any("\u0900" <= ch <= "\u097F" for ch in (raw or ""))
+    has_lat = any(("A" <= ch <= "Z") or ("a" <= ch <= "z") for ch in (raw or ""))
     if has_dev and has_lat:
         return "mixed"
     if has_dev:
         return "ne"
-    if has_lat:
-        return "en"
     return "en"
 
 
-def _load_reader(langs: list[str]):
-    if os.getenv("DISABLE_OCR", "0") == "1":
-        return None, "OCR disabled via DISABLE_OCR=1"
-    try:
-        import easyocr
-    except ImportError:
-        return None, "easyocr is not installed. Run `pip install easyocr` or use manual plate entry."
-    try:
-        return easyocr.Reader(langs, gpu=False, verbose=False), None
-    except Exception as exc:
-        msg = f"EasyOCR failed to load {langs} ({exc})."
-        print(f"[OCR] {msg}")
-        return None, msg
+@dataclass
+class PlateReadResult:
+    raw_text: str = ""
+    normalized_plate: str = ""
+    confidence: float = 0.0
+    script: str = "en"
+    locator_method: str = "contour"  # 'model' | 'contour' | 'manual'
+    locator_confidence: float = 0.0
+    ocr_method: str = "manual_needed"  # 'ocr' | 'manual' | 'mock_fallback' | 'manual_needed'
+    best_variant: str = ""
+    best_lang_pass: str = ""
+    deskew_angle_deg: float = 0.0
+    plate_bbox: tuple[int, int, int, int] = (0, 0, 0, 0)
+    plate_crop: np.ndarray | None = None
+    variants: dict[str, np.ndarray] = field(default_factory=dict)
+    candidates: list[dict] = field(default_factory=list)
+
+    def to_summary_dict(self) -> dict:
+        return {
+            "raw_text": self.raw_text,
+            "normalized_plate": self.normalized_plate,
+            "confidence": round(self.confidence, 4),
+            "script": self.script,
+            "locator_method": self.locator_method,
+            "locator_confidence": round(self.locator_confidence, 4),
+            "ocr_method": self.ocr_method,
+            "best_variant": self.best_variant,
+            "best_lang_pass": self.best_lang_pass,
+            "deskew_angle_deg": self.deskew_angle_deg,
+            "plate_bbox": list(self.plate_bbox),
+            "candidates": self.candidates[:8],
+        }
 
 
-def get_en_reader():
-    """Return cached EasyOCR English reader (`['en']`), or None if unavailable."""
-    global _EN_READER, _EN_LOAD_ERROR, _OCR_LANGS_LOADED
-    if _EN_READER is not None:
-        return _EN_READER
-    if _EN_LOAD_ERROR is not None:
-        return None
-    _EN_READER, _EN_LOAD_ERROR = _load_reader(["en"])
-    if _EN_READER is not None and "en" not in _OCR_LANGS_LOADED:
-        _OCR_LANGS_LOADED.append("en")
-    return _EN_READER
+def clean_plate_text(raw: str) -> str:
+    """Normalize Nepali Devanagari, Latin embossed, or mixed plate text for matching."""
+    return normalise_plate(raw)
 
 
-def get_ne_reader():
-    """Return cached EasyOCR Nepali/Devanagari reader (`['ne', 'en']`), or None."""
-    global _NE_READER, _NE_LOAD_ERROR, _OCR_LANGS_LOADED
-    if _NE_READER is not None:
-        return _NE_READER
-    if _NE_LOAD_ERROR is not None:
-        return None
-    _NE_READER, _NE_LOAD_ERROR = _load_reader(["ne", "en"])
-    if _NE_READER is not None and "ne" not in _OCR_LANGS_LOADED:
-        _OCR_LANGS_LOADED.append("ne")
-    return _NE_READER
+def _score_candidate(cand: OCRCandidate, normalized: str) -> float:
+    """Rank OCR candidates: favour confidence plus realistic plate length."""
+    compact_len = len(normalized.replace(" ", ""))
+    if compact_len < 4:
+        return 0.0
+    len_bonus = 0.12 if (7 <= compact_len <= 14) else (0.05 if 5 <= compact_len <= 16 else 0.0)
+    has_alpha = any(ch.isalpha() for ch in normalized)
+    has_digit = any(ch.isdigit() for ch in normalized)
+    mix_bonus = 0.08 if (has_alpha and has_digit) else 0.0
+    return cand.confidence + len_bonus + mix_bonus
 
 
-def get_ocr_reader():
-    """Backwards-compatible helper returning the primary available reader."""
-    return get_ne_reader() or get_en_reader()
+def read_plate_from_location(
+    location: PlateLocation,
+    debug_writer: DebugStageWriter | None = None,
+    debug_label: str = "plate",
+    reader=None,
+) -> PlateReadResult:
+    """Run Stages 3 & 4 (preprocessing + EasyOCR across variants) on a located plate crop."""
+    variants, angle = preprocess_plate_variants(location.crop)
+    if debug_writer is not None and debug_writer.enabled:
+        debug_writer.save_image(debug_label, "plate_crop", location.crop)
+        debug_writer.save_variants(debug_label, variants)
 
+    ocr_candidates = run_ocr_on_variants(variants, reader=reader)
 
-def preprocess_plate_crop(crop: np.ndarray, enhance_contrast: bool = True) -> np.ndarray:
-    """Preprocess plate crop: grayscale, upscale, and boost contrast before OCR."""
-    if crop.ndim == 3:
-        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-    else:
-        gray = crop.copy()
+    best_cand: OCRCandidate | None = None
+    best_norm = ""
+    best_score = -1.0
+    cand_dicts: list[dict] = []
 
-    h, w = gray.shape[:2]
-    target_w = 420.0
-    if w < target_w:
-        scale = min(4.0, target_w / max(1, w))
-        gray = cv2.resize(
-            gray,
-            (int(w * scale), int(h * scale)),
-            interpolation=cv2.INTER_CUBIC,
+    for cand in ocr_candidates:
+        norm = normalise_plate(cand.raw_text)
+        score = _score_candidate(cand, norm)
+        cand_dicts.append(
+            {
+                "raw_text": cand.raw_text,
+                "plate": norm,
+                "normalized": norm,
+                "confidence": round(cand.confidence, 4),
+                "script": detect_script(cand.raw_text),
+                "variant": cand.variant,
+                "lang_pass": cand.lang_pass,
+            }
         )
+        if score > best_score and norm:
+            best_score = score
+            best_cand = cand
+            best_norm = norm
 
-    if not enhance_contrast:
-        return gray
-
-    denoised = cv2.bilateralFilter(gray, 7, 45, 45)
-    clahe = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8))
-    return clahe.apply(denoised)
-
-
-def _upscale_color(crop: np.ndarray, target_w: float = 420.0) -> np.ndarray:
-    h, w = crop.shape[:2]
-    if w < target_w:
-        scale = min(4.0, target_w / max(1, w))
-        return cv2.resize(
-            crop,
-            (int(w * scale), int(h * scale)),
-            interpolation=cv2.INTER_CUBIC,
-        )
-    return crop
-
-
-def _expand_box(
-    x1: int, y1: int, x2: int, y2: int, w: int, h: int, pad_x: float = 0.08, pad_y: float = 0.16
-) -> tuple[int, int, int, int]:
-    bw = max(1, x2 - x1)
-    bh = max(1, y2 - y1)
-    return (
-        max(0, int(x1 - bw * pad_x)),
-        max(0, int(y1 - bh * pad_y)),
-        min(w, int(x2 + bw * pad_x)),
-        min(h, int(y2 + bh * pad_y)),
+    res = PlateReadResult(
+        raw_text=best_cand.raw_text if best_cand else "",
+        normalized_plate=best_norm if best_cand else "",
+        confidence=best_cand.confidence if best_cand else 0.0,
+        script=detect_script(best_cand.raw_text) if best_cand else "en",
+        locator_method=location.method,
+        locator_confidence=location.confidence,
+        ocr_method="ocr" if best_cand else "manual_needed",
+        best_variant=best_cand.variant if best_cand else "",
+        best_lang_pass=best_cand.lang_pass if best_cand else "",
+        deskew_angle_deg=angle,
+        plate_bbox=location.bbox,
+        plate_crop=location.crop,
+        variants=variants,
+        candidates=cand_dicts,
     )
 
+    if debug_writer is not None and debug_writer.enabled:
+        debug_writer.save_meta(debug_label, res.to_summary_dict())
 
-def _iou(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
-    ax1, ay1, ax2, ay2 = a
-    bx1, by1, bx2, by2 = b
-    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
-    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
-    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
-    if inter <= 0:
-        return 0.0
-    ua = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter
-    return inter / max(1, ua)
+    return res
 
 
-def locate_plate_candidates(vehicle_crop: np.ndarray, max_boxes: int = 3) -> list[tuple[np.ndarray, tuple[int, int, int, int], str]]:
-    """Find candidate rectangular plate crops inside a vehicle image.
+def read_plate_pipeline(
+    frame: np.ndarray,
+    vehicle_bbox: tuple[int, int, int, int],
+    debug_writer: DebugStageWriter | None = None,
+    debug_label: str = "veh",
+    reader=None,
+    model_path: Path | None = None,
+) -> PlateReadResult:
+    """Run Stages 2 -> 3 -> 4 for a detected vehicle bounding box."""
+    if debug_writer is not None and debug_writer.enabled:
+        h, w = frame.shape[:2]
+        x1, y1, x2, y2 = [int(v) for v in vehicle_bbox]
+        veh_crop = frame[max(0, y1) : min(h, y2), max(0, x1) : min(w, x2)]
+        debug_writer.save_image(debug_label, "vehicle_crop", veh_crop)
 
-    Returns a list of `(crop_img, bbox_in_vehicle, source_label)` ordered from
-    tightest plate-like rectangle to generous fallback vehicle band.
-    """
-    if vehicle_crop is None or vehicle_crop.size == 0:
-        return []
-
-    vh, vw = vehicle_crop.shape[:2]
-    # Generous region where car & Nepali bike/scooter plates live (NEVER clip top half at 0.55!)
-    ry1 = int(vh * 0.28)
-    ry2 = int(vh * 0.94)
-    rx1 = int(vw * 0.04)
-    rx2 = int(vw * 0.96)
-    roi = vehicle_crop[ry1:ry2, rx1:rx2]
-    if roi.size == 0:
-        return [(vehicle_crop.copy(), (0, 0, vw, vh), "full")]
-
-    rh, rw = roi.shape[:2]
-    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) if roi.ndim == 3 else roi
-    # Gentle upscale if tiny so morphological kernels behave consistently
-    work_scale = 1.0
-    if rw < 320:
-        work_scale = min(2.5, 320.0 / max(1, rw))
-        gray_w = cv2.resize(gray, (int(rw * work_scale), int(rh * work_scale)), interpolation=cv2.INTER_CUBIC)
-    else:
-        gray_w = gray
-    wh, ww = gray_w.shape[:2]
-
-    scored_boxes: list[tuple[float, tuple[int, int, int, int]]] = []
-
-    # Method 1: vertical edge density (blackhat + Sobel X) -> great for dark text on bright plates
-    rect_k = cv2.getStructuringElement(cv2.MORPH_RECT, (15, 5))
-    blackhat = cv2.morphologyEx(gray_w, cv2.MORPH_BLACKHAT, rect_k)
-    grad_x = cv2.Sobel(blackhat, cv2.CV_32F, 1, 0, ksize=3)
-    grad_x = np.absolute(grad_x)
-    gx_max = float(np.max(grad_x)) if grad_x.size else 0.0
-    if gx_max > 0:
-        grad_x = np.uint8(255 * grad_x / gx_max)
-        blur = cv2.GaussianBlur(grad_x, (5, 5), 0)
-        close_k = cv2.getStructuringElement(cv2.MORPH_RECT, (17, 5))
-        closed = cv2.morphologyEx(blur, cv2.MORPH_CLOSE, close_k)
-        _, thresh = cv2.threshold(closed, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        thresh = cv2.dilate(thresh, None, iterations=1)
-        contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        for cnt in contours:
-            x, y, bw, bh = cv2.boundingRect(cnt)
-            if bh < 10 or bw < 32 or bw > ww * 0.85 or bh > wh * 0.55:
-                continue
-            aspect = bw / max(1.0, bh)
-            if 1.25 <= aspect <= 6.2:
-                area_frac = (bw * bh) / max(1.0, ww * wh)
-                if area_frac < 0.008 or area_frac > 0.35:
-                    continue
-                # Prefer centered, crisp rectangular boxes
-                cx_dist = abs((x + bw / 2.0) / ww - 0.5)
-                score = (1.0 - cx_dist) + min(1.0, area_frac * 18.0)
-                if 2.2 <= aspect <= 5.2:
-                    score += 0.35
-                # Map back into vehicle coordinates
-                ox1 = rx1 + int(x / work_scale)
-                oy1 = ry1 + int(y / work_scale)
-                ox2 = rx1 + int((x + bw) / work_scale)
-                oy2 = ry1 + int((y + bh) / work_scale)
-                scored_boxes.append((score, _expand_box(ox1, oy1, ox2, oy2, vw, vh)))
-
-    # Method 2: bright / high-contrast rectangular regions (white & yellow plates)
-    blurred = cv2.bilateralFilter(gray_w, 7, 40, 40)
-    edges = cv2.Canny(blurred, 60, 180)
-    edges = cv2.dilate(edges, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
-    contours2, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-    for cnt in contours2:
-        peri = cv2.arcLength(cnt, True)
-        approx = cv2.approxPolyDP(cnt, 0.03 * peri, True)
-        if len(approx) < 4 or len(approx) > 6:
-            continue
-        x, y, bw, bh = cv2.boundingRect(approx)
-        if bh < 12 or bw < 36 or bw > ww * 0.85 or bh > wh * 0.45:
-            continue
-        aspect = bw / max(1.0, bh)
-        if 1.3 <= aspect <= 5.8:
-            area_frac = (bw * bh) / max(1.0, ww * wh)
-            if area_frac < 0.008 or area_frac > 0.25:
-                continue
-            roi_patch = gray_w[y : y + bh, x : x + bw]
-            mean_bright = float(np.mean(roi_patch)) if roi_patch.size else 0.0
-            std_contrast = float(np.std(roi_patch)) if roi_patch.size else 0.0
-            cx_dist = abs((x + bw / 2.0) / ww - 0.5)
-            score = (1.0 - cx_dist) + (std_contrast / 80.0) + (0.25 if mean_bright > 120 else 0.0)
-            if 2.0 <= aspect <= 5.0:
-                score += 0.4
-            ox1 = rx1 + int(x / work_scale)
-            oy1 = ry1 + int(y / work_scale)
-            ox2 = rx1 + int((x + bw) / work_scale)
-            oy2 = ry1 + int((y + bh) / work_scale)
-            scored_boxes.append((score, _expand_box(ox1, oy1, ox2, oy2, vw, vh)))
-
-    # Deduplicate overlapping boxes, keep top candidates
-    scored_boxes.sort(key=lambda item: item[0], reverse=True)
-    results: list[tuple[np.ndarray, tuple[int, int, int, int], str]] = []
-    chosen_boxes: list[tuple[int, int, int, int]] = []
-    for _, box in scored_boxes:
-        if any(_iou(box, prev) > 0.45 for prev in chosen_boxes):
-            continue
-        x1, y1, x2, y2 = box
-        patch = vehicle_crop[y1:y2, x1:x2]
-        if patch.size == 0:
-            continue
-        chosen_boxes.append(box)
-        results.append((patch.copy(), box, "localized"))
-        if len(results) >= max_boxes:
-            break
-
-    # Always add the generous uncropped middle-lower vehicle band as a fallback
-    fb_box = (int(vw * 0.06), int(vh * 0.34), int(vw * 0.94), int(vh * 0.88))
-    fx1, fy1, fx2, fy2 = fb_box
-    fb_patch = vehicle_crop[fy1:fy2, fx1:fx2]
-    if fb_patch.size > 0:
-        results.append((fb_patch.copy(), fb_box, "body_band"))
-
-    return results
+    loc = locate_plate(frame, vehicle_bbox, model_path=model_path)
+    if loc is None:
+        return PlateReadResult(locator_method="contour", ocr_method="manual_needed")
+    return read_plate_from_location(loc, debug_writer=debug_writer, debug_label=debug_label, reader=reader)
 
 
-def _score_candidate(raw_text: str, conf: float, reader_tag: str) -> tuple[float, str, str]:
-    """Return `(score, normalised, script)` without ever fabricating a plate."""
-    cleaned = normalise_plate(raw_text)
-    script = detect_script(raw_text)
-    alnum_len = len(cleaned)
-    has_digit = any(ch.isdigit() for ch in cleaned)
-    has_letter = any(ch.isalpha() for ch in cleaned)
-
-    if alnum_len < 4 or not has_digit:
-        return -1.0, cleaned, script
-
-    score = float(conf)
-    # Strong bonus for valid plate length and letters+digits combo
-    if has_letter and has_digit:
-        score += 0.14
-    if 5 <= alnum_len <= 12:
-        score += 0.10
-    elif alnum_len > 16:
-        score -= 0.25
-
-    # Reward exact Nepali plate pattern (e.g. BA1PA2345, BAGMATI218PA3341)
-    if _NEPAL_PLATE_RE.match(cleaned):
-        score += 0.28
-    elif _GENERAL_PLATE_RE.match(cleaned) and has_letter and has_digit:
-        score += 0.10
-
-    # Penalize garbled mixed-script tokens (e.g. `KII T७EV` from devanagari model on English plate)
-    if _MIXED_TOKEN_RE.search(raw_text):
-        score -= 0.35
-    elif script == "mixed":
-        score -= 0.10
-
-    # Pure Devanagari read by the Nepali reader is legitimate!
-    if script == "ne" and reader_tag == "ne+en":
-        score += 0.16
-    # Pure Latin read by the dedicated English reader is cleaner than Devanagari model guesses
-    if script == "en" and reader_tag == "en":
-        score += 0.12
-
-    # Tiny penalty for leftover weird symbol clutter in raw text
-    weird = sum(1 for ch in raw_text if not (ch.isalnum() or ch in " -." or "\u0900" <= ch <= "\u097F"))
-    if weird > 2:
-        score -= min(0.2, weird * 0.04)
-
-    return score, cleaned, script
-
-
-def _run_reader_on_image(reader, reader_tag: str, img: np.ndarray, crop_for_display: np.ndarray) -> list[dict]:
-    if reader is None or img is None or img.size == 0:
-        return []
-    try:
-        raw_hits = reader.readtext(
-            img,
-            detail=1,
-            paragraph=False,
-            text_threshold=0.5,
-            low_text=0.3,
-        )
-    except Exception as exc:
-        print(f"[OCR:{reader_tag}] read failed: {exc}")
-        return []
-
-    if not raw_hits:
-        return []
-
-    # Sort top-to-bottom, left-to-right so 2-line Nepali plates merge in reading order
-    def _sort_key(item):
-        bbox = item[0]
-        ys = [pt[1] for pt in bbox]
-        xs = [pt[0] for pt in bbox]
-        return (round(min(ys) / 18.0), min(xs))
-
-    hits = sorted(raw_hits, key=_sort_key)
-    out: list[dict] = []
-    good_parts: list[tuple[str, float]] = []
-
-    for _, text, conf in hits:
-        t = (text or "").strip()
-        c = float(conf or 0.0)
-        if not t:
-            continue
-        if c >= 0.16:
-            good_parts.append((t, c))
-        score, norm, script = _score_candidate(t, c, reader_tag)
-        if score > 0:
-            out.append(
-                {
-                    "plate": norm,
-                    "raw_text": t,
-                    "script": script,
-                    "confidence": round(c, 3),
-                    "score": round(score, 3),
-                    "reader": reader_tag,
-                    "crop": crop_for_display,
-                }
-            )
-
-    # Also test joining multi-line hits (essential for 2-line Nepali bike/scooter plates like `बा १ प` + `२३४५`)
-    if len(good_parts) >= 2:
-        joined_text = " ".join(p[0] for p in good_parts)
-        avg_conf = sum(p[1] for p in good_parts) / len(good_parts)
-        score, norm, script = _score_candidate(joined_text, avg_conf, reader_tag)
-        if score > 0:
-            out.append(
-                {
-                    "plate": norm,
-                    "raw_text": joined_text,
-                    "script": script,
-                    "confidence": round(avg_conf, 3),
-                    "score": round(score + 0.06, 3),
-                    "reader": reader_tag,
-                    "crop": crop_for_display,
-                }
-            )
-
-    return out
-
-
-def read_plate_detailed(
-    crop: np.ndarray,
-    candidate_crops: list[tuple[np.ndarray, tuple[int, int, int, int], str]] | None = None,
-) -> dict:
-    """Run dual-script (English + Nepali Devanagari) OCR on plate candidate crops.
-
-    Returns dict with:
-      plate, raw_text, script, confidence, method, reader, crop, candidates
-    """
-    en_reader = get_en_reader()
-    ne_reader = get_ne_reader()
-    if en_reader is None and ne_reader is None:
-        return {
-            "plate": "",
-            "raw_text": "",
-            "script": "",
-            "confidence": 0.0,
-            "method": "manual_needed",
-            "reader": "",
-            "crop": crop,
-            "candidates": [],
-        }
-
-    if candidate_crops is None:
-        candidate_crops = [(crop, (0, 0, crop.shape[1], crop.shape[0]), "direct")] if crop is not None and crop.size > 0 else []
-
-    all_cands: list[dict] = []
-    for c_img, _, source_tag in candidate_crops:
-        if c_img is None or c_img.size == 0:
-            continue
-        color_up = _upscale_color(c_img, target_w=420.0)
-        # First pass: clean upscaled image with both English and Nepali readers
-        all_cands.extend(_run_reader_on_image(en_reader, "en", color_up, c_img))
-        all_cands.extend(_run_reader_on_image(ne_reader, "ne+en", color_up, c_img))
-
-        # Second pass: contrast-enhanced grayscale if no confident reading yet
-        best_so_far = max((c["score"] for c in all_cands), default=-1.0)
-        if best_so_far < 0.72:
-            enhanced = preprocess_plate_crop(c_img, enhance_contrast=True)
-            all_cands.extend(_run_reader_on_image(en_reader, "en", enhanced, c_img))
-            all_cands.extend(_run_reader_on_image(ne_reader, "ne+en", enhanced, c_img))
-
-        # Early exit when we already got a crisp high-confidence plate from a localized box
-        best_so_far = max((c["score"] for c in all_cands), default=-1.0)
-        if source_tag == "localized" and best_so_far >= 0.88:
-            break
-
-    if not all_cands:
-        return {
-            "plate": "",
-            "raw_text": "",
-            "script": "",
-            "confidence": 0.0,
-            "method": "manual_needed",
-            "reader": "",
-            "crop": candidate_crops[0][0] if candidate_crops else crop,
-            "candidates": [],
-        }
-
-    # Deduplicate by normalised plate: prefer clean single-script display text over mixed-script
-    # when both resolve to the exact same plate key (e.g. 'KMI 77EV' over 'KMI 7७EV').
-    by_plate: dict[str, dict] = {}
-    for c in all_cands:
-        key = c["plate"]
-        if key not in by_plate:
-            by_plate[key] = c
-            continue
-        prev = by_plate[key]
-        prev_mixed = prev["script"] == "mixed"
-        curr_mixed = c["script"] == "mixed"
-        if prev_mixed and not curr_mixed:
-            c_copy = dict(c)
-            c_copy["confidence"] = max(c["confidence"], prev["confidence"])
-            c_copy["score"] = max(c["score"], prev["score"])
-            by_plate[key] = c_copy
-        elif not prev_mixed and curr_mixed:
-            continue
-        elif c["score"] > prev["score"]:
-            by_plate[key] = c
-
-    ranked = sorted(by_plate.values(), key=lambda x: x["score"], reverse=True)
-    best = ranked[0]
-    public_cands = [
-        {
-            "plate": c["plate"],
-            "raw_text": c["raw_text"],
-            "script": c["script"],
-            "confidence": c["confidence"],
-            "reader": c["reader"],
-            "score": c["score"],
-        }
-        for c in ranked[:5]
-    ]
-
-    return {
-        "plate": best["plate"],
-        "raw_text": best["raw_text"],
-        "script": best["script"],
-        "confidence": best["confidence"],
-        "method": "ocr",
-        "reader": best["reader"],
-        "crop": best["crop"],
-        "candidates": public_cands,
-    }
+def read_manual_plate_box(
+    frame: np.ndarray,
+    box: tuple[float, float, float, float],
+    normalized: bool = True,
+    debug_writer: DebugStageWriter | None = None,
+    debug_label: str = "manual",
+    reader=None,
+) -> PlateReadResult:
+    """Run Stage 2(c) + Stages 3 & 4 for a user-drawn box around a plate."""
+    loc = locate_plate_manual(frame, box, normalized=normalized)
+    if loc is None:
+        return PlateReadResult(locator_method="manual", ocr_method="manual_needed")
+    return read_plate_from_location(loc, debug_writer=debug_writer, debug_label=debug_label, reader=reader)
 
 
 def read_plate_from_crop(
@@ -526,14 +195,14 @@ def read_plate_from_crop(
     fallback_prompt: bool = False,
     default_plate: str | None = None,
 ) -> tuple[str, str]:
-    """Read a plate number from a cropped vehicle/plate image.
-
-    Returns (plate_text, method) where method is 'ocr', 'manual', or 'mock_fallback'.
-    """
+    """Backwards-compatible wrapper that reads a plate from a pre-cropped image."""
     if crop is not None and crop.size > 0:
-        res = read_plate_detailed(crop)
-        if res["method"] == "ocr" and res["plate"]:
-            return res["plate"], "ocr"
+        loc = PlateLocation(crop=crop, bbox=(0, 0, crop.shape[1], crop.shape[0]), confidence=0.5, method="contour")
+        debug_on = os.getenv("DEBUG_PLATES", "0") == "1"
+        writer = DebugStageWriter("crop", enabled=debug_on)
+        result = read_plate_from_location(loc, debug_writer=writer)
+        if result.ocr_method == "ocr" and result.normalized_plate:
+            return result.normalized_plate, "ocr"
 
     if fallback_prompt:
         try:
@@ -584,3 +253,17 @@ def save_violation_photo(
     path = target_dir / f"{zone_code}_{safe_plate}_{ts_name}.jpg"
     cv2.imwrite(str(path), annotated, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
     return path
+
+
+__all__ = [
+    "PlateReadResult",
+    "clean_plate_text",
+    "detect_script",
+    "get_ocr_reader",
+    "get_ocr_status",
+    "read_plate_from_crop",
+    "read_plate_from_location",
+    "read_plate_pipeline",
+    "read_manual_plate_box",
+    "save_violation_photo",
+]
