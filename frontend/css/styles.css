@@ -1056,6 +1056,32 @@ code {
   margin-top: 6px;
 }
 
+.not-found-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--crimson-soft);
+  border: 1px solid #e7b5bf;
+  border-left: 4px solid var(--crimson);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-top: 6px;
+  color: var(--crimson-dark);
+}
+
+.not-found-banner .ne-sub {
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.not-found-banner .hint-line {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  margin-top: 4px;
+}
+
 .sms-card {
   background: var(--bg);
   border: 1px solid var(--border);

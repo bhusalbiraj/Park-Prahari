@@ -229,10 +229,37 @@ async function renderOwnerPreview(plateText) {
       `;
       setStepState(5, "done", "Owner found");
     } else {
+      const msgEn = info.message_en || "No vehicle found in the database for this number plate";
+      const msgNe = info.message_ne || "यो नम्बर प्लेट डाटाबेसमा फेला परेन";
       s5.innerHTML = `
-        <p class="step-desc">No mock owner matched <code>${PP.escapeHtml(info.plate_key)}</code>. You can still send it to the Officer Dashboard as an unregistered plate.</p>
+        <div class="not-found-banner">
+          <div>
+            <strong>${PP.escapeHtml(msgEn)}</strong>
+            <div class="ne-sub">${PP.escapeHtml(msgNe)}</div>
+            <div class="hint-line">Searched key: <code>${PP.escapeHtml(info.plate_key || plate)}</code> · No violation was created.</div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="edit-plate-retry-btn">
+            Edit plate and retry
+          </button>
+        </div>
       `;
-      setStepState(5, "warn", "Not in mock DB");
+      const retryBtn = document.getElementById("edit-plate-retry-btn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", () => {
+          const inp = document.getElementById("manual-plate-input");
+          if (inp) {
+            inp.focus();
+            inp.select();
+          }
+          setStepState(6, "waiting", "Waiting");
+          setStepState(7, "waiting", "Waiting");
+        });
+      }
+      setStepState(4, "warn", "Try another plate");
+      setStepState(5, "warn", "Not found");
+      setStepState(6, "waiting", "Skipped");
+      setStepState(7, "waiting", "Not saved");
+      return;
     }
     setStepState(4, "done", "Plate set");
     await confirmAndSend(plate);

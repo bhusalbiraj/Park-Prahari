@@ -237,9 +237,16 @@ def confirm_video_violation(body: ConfirmVideoRequest):
 
         ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
         owner = conn.execute("SELECT * FROM owners WHERE plate_key = ?", (plate_key,)).fetchone()
-        owner_id = owner["id"] if owner else None
-        if owner:
-            plate_display = owner["plate"]
+        if not owner:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "No vehicle found in the database for this number plate / "
+                    "यो नम्बर प्लेट डाटाबेसमा फेला परेन"
+                ),
+            )
+        owner_id = owner["id"]
+        plate_display = owner["plate"]
 
         repeat_count = get_repeat_offender_count(conn, plate_key)
         nearest_free = find_nearest_free_spot(conn, zrow["lat"], zrow["lng"])
