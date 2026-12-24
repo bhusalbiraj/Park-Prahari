@@ -19,6 +19,7 @@ let currentPlateMeta = {
 let currentFuzzy = null;
 let lastLockedBox = null; // { track_id, rel_box }
 let scanTimerId = null;
+let currentAnalysisId = null;
 
 async function pollModelsStatus() {
   const bar = document.getElementById("models-status-bar");
@@ -218,8 +219,10 @@ async function handleVideoUpload(formData, labelText) {
 async function runPipeline(lockOpts = null) {
   if (!currentJob) return;
   const runBtn = document.getElementById("run-analysis-btn");
+  const cancelBtn = document.getElementById("cancel-analysis-btn");
   const zoneCode = document.getElementById("cv-zone-select").value || "Z1";
-  const sampleFps = Number(document.getElementById("cv-sample-fps").value || 3);
+  const sampleFps = Number(document.getElementById("cv-sample-fps").value || 2);
+  const fullVideo = Boolean((document.getElementById("cv-full-video-toggle") || {}).checked);
   const minSeconds = Number(document.getElementById("cv-min-seconds").value || 2);
   const debugOn = Boolean(document.getElementById("cv-debug-toggle").checked);
   const activeZones = zoneEditor ? zoneEditor.getZones().filter((z) => z.visible && z.polygon.length >= 3) : [];
@@ -229,6 +232,10 @@ async function runPipeline(lockOpts = null) {
 
   runBtn.disabled = true;
   runBtn.textContent = "Analyzing frames...";
+  if (cancelBtn) {
+    cancelBtn.style.display = "inline-flex";
+    cancelBtn.disabled = false;
+  }
   setStepState(2, "active", "Scanning...");
   setStepState(3, "waiting", "Waiting");
   setStepState(4, "waiting", "Waiting");
@@ -237,23 +244,10 @@ async function runPipeline(lockOpts = null) {
   setStepState(7, "waiting", "Waiting");
 
   const startMs = Date.now();
-  const TIMEOUT_MS = 180000;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
   if (progWrap) progWrap.style.display = "block";
-  if (progBar) progBar.style.width = "10%";
+  if (progBar) progBar.style.width = "4%";
+  if (progText) progText.textContent = "Starting background job...";
   clearInterval(scanTimerId);
-  scanTimerId = setInterval(() => {
-    const sec = Math.floor((Date.now() - startMs) / 1000);
-    const pct = Math.min(92, 10 + Math.round(sec * 1.4));
-    if (progBar) progBar.style.width = `${pct}%`;
-    if (progText) {
-      progText.textContent =
-        sec > 45
-          ? `Still scanning (${sec}s elapsed — CPU EasyOCR takes a moment on multiple frames)…`
-          : `Scanning video frames (${sec}s elapsed)…`;
-    }
-  }, 1000);
 
   try {
     const payload = {
@@ -261,6 +255,7 @@ async function runPipeline(lockOpts = null) {
       zone_code: zoneCode,
       zones: activeZones,
       sample_fps: sampleFps,
+      full_video: fullVideo,
       min_seconds: minSeconds,
       debug: debugOn,
     };
@@ -268,17 +263,54 @@ async function runPipeline(lockOpts = null) {
       payload.locked_track_id = lockOpts.track_id || null;
       payload.locked_rel_box = lockOpts.rel_box;
     }
-    const resp = await fetch("/api/video/analyze", {
+
+    const startResp = await fetch("/api/video/analyze-start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: controller.signal,
     });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      throw new Error(err.detail || `HTTP ${resp.status}`);
+    if (!startResp.ok) {
+      const err = await startResp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${startResp.status}`);
     }
-    const res = await resp.json();
+    const startData = await startResp.json();
+    currentAnalysisId = startData.analysis_id;
+
+    // Poll real backend progress until done / cancelled / error
+    let res = null;
+    while (true) {
+      await sleep(800);
+      const stResp = await fetch(`/api/video/analyze-status/${encodeURIComponent(currentAnalysisId)}`);
+      if (!stResp.ok) {
+        const err = await stResp.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${stResp.status}`);
+      }
+      const st = await stResp.json();
+      const sec = Math.floor((Date.now() - startMs) / 1000);
+      if (progBar) progBar.style.width = `${Math.max(4, Number(st.percent || 5))}%`;
+      if (progText) progText.textContent = `${st.message || "Scanning..."} (${sec}s)`;
+      if (st.phase === "ocr") setStepState(4, "active", st.message || "Reading plate...");
+      else if (st.phase === "locating") setStepState(4, "active", st.message || "Finding plate...");
+      else if (st.phase === "scanning") setStepState(2, "active", st.message || "Scanning...");
+
+      if (st.status === "done") {
+        res = st.result;
+        break;
+      }
+      if (st.status === "cancelled") {
+        setStepState(2, "warn", "Cancelled");
+        if (progText) progText.textContent = `Analysis cancelled after ${sec}s.`;
+        PP.toast("Video analysis cancelled.");
+        return;
+      }
+      if (st.status === "error") {
+        throw new Error(st.error || st.message || "Analysis failed");
+      }
+    }
+
+    if (!res) {
+      throw new Error("No analysis result returned");
+    }
     if (progBar) progBar.style.width = "100%";
     if (progText) progText.textContent = `Done in ${Math.max(1, Math.round((Date.now() - startMs) / 1000))}s.`;
     analysisData = res;
@@ -385,8 +417,12 @@ async function runPipeline(lockOpts = null) {
     if (progText) progText.textContent = msg;
     PP.toast(msg);
   } finally {
-    clearTimeout(timeoutId);
     clearInterval(scanTimerId);
+    currentAnalysisId = null;
+    if (cancelBtn) {
+      cancelBtn.style.display = "none";
+      cancelBtn.disabled = false;
+    }
     runBtn.disabled = false;
     runBtn.textContent = "Re-run 7-Step Pipeline";
   }
@@ -742,6 +778,20 @@ async function initCheckVideo() {
   });
 
   document.getElementById("run-analysis-btn").addEventListener("click", () => runPipeline(null));
+  const cancelBtn = document.getElementById("cancel-analysis-btn");
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", async () => {
+      if (!currentAnalysisId) return;
+      cancelBtn.disabled = true;
+      cancelBtn.textContent = "Cancelling...";
+      try {
+        await fetch(`/api/video/analyze-cancel/${encodeURIComponent(currentAnalysisId)}`, { method: "POST" });
+      } catch {
+        // ignore network error; polling handles completion
+      }
+      cancelBtn.textContent = "Cancel";
+    });
+  }
 
   document.getElementById("lookup-plate-btn").addEventListener("click", () => {
     const plate = document.getElementById("manual-plate-input").value;
