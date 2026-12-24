@@ -13,7 +13,8 @@ from __future__ import annotations
 from datetime import datetime
 import os
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
+import threading
 import uuid
 
 import cv2
@@ -36,14 +37,15 @@ ZONE_BGR_COLORS = {
 
 def iter_sampled_frames(
     cap: cv2.VideoCapture,
-    sample_fps: float = 3.0,
-    max_samples: int = 90,
+    sample_fps: float = 2.0,
+    max_samples: int = 180,
+    max_duration_sec: float | None = 15.0,
 ) -> Iterator[tuple[int, float, np.ndarray]]:
     """Yield (frame_index, timestamp_sec, frame) at roughly `sample_fps` frames/sec."""
     native_fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     if native_fps <= 0 or native_fps > 240:
         native_fps = 25.0
-    step = max(1, int(round(native_fps / max(1.0, min(5.0, sample_fps)))))
+    step = max(1, int(round(native_fps / max(0.5, min(5.0, sample_fps)))))
 
     idx = 0
     yielded = 0
@@ -51,8 +53,11 @@ def iter_sampled_frames(
         ok, frame = cap.read()
         if not ok:
             break
+        t_sec = round(idx / native_fps, 2)
+        if max_duration_sec is not None and t_sec > max_duration_sec:
+            break
         if idx % step == 0:
-            yield idx, round(idx / native_fps, 2), frame
+            yield idx, t_sec, frame
             yielded += 1
         idx += 1
 
@@ -144,19 +149,44 @@ def analyze_video_pipeline(
     max_plate_reads_per_track: int = 5,
     locked_track_id: str | None = None,
     locked_rel_box: tuple[float, float, float, float] | None = None,
+    full_video: bool = False,
+    max_duration_sec: float | None = 15.0,
+    progress_cb: Callable[[str, int, int, str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict:
     """Run staged detection, multi-zone tracking, top-5 best-frame OCR voting, and preview rendering."""
     zones = zone if isinstance(zone, list) else [zone]
     primary_zone = zones[0]
+
+    def _emit(phase: str, current: int, total: int, message: str) -> None:
+        if progress_cb is not None:
+            try:
+                progress_cb(phase, current, total, message)
+            except Exception:
+                pass
+
+    def _cancelled() -> bool:
+        return cancel_event is not None and cancel_event.is_set()
 
     out_dir.mkdir(parents=True, exist_ok=True)
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise ValueError(f"Could not open video file: {video_path.name}")
 
+    native_fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+    if native_fps <= 0 or native_fps > 240:
+        native_fps = 25.0
+    total_video_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    video_dur = (total_video_frames / native_fps) if total_video_frames > 0 else 15.0
+    eff_max_dur = None if full_video else (max_duration_sec if max_duration_sec is not None else 15.0)
+    scan_dur = video_dur if eff_max_dur is None else min(video_dur, eff_max_dur)
+    eff_max_samples = 600 if full_video else 180
+    estimated_total = max(1, min(eff_max_samples, int(round(scan_dur * max(0.5, min(5.0, sample_fps)))) or 1))
+
     debug_on = (os.getenv("DEBUG_PLATES", "0") == "1") if debug is None else bool(debug)
     debug_writer = DebugStageWriter(session_name=job_id, enabled=debug_on)
 
+    _emit("loading", 0, estimated_total, "Loading vehicle detector...")
     detector = VehicleDetector(conf=conf)
     detector_error: str | None = None
     try:
@@ -169,6 +199,7 @@ def analyze_video_pipeline(
     ocr_info = get_ocr_status()
 
     sampled_count = 0
+    was_cancelled = False
     total_vehicle_hits = 0
     vehicle_type_counts: dict[str, int] = {}
     best_detection_frame: np.ndarray | None = None
@@ -189,8 +220,19 @@ def analyze_video_pipeline(
 
     try:
         if detector_error is None:
-            for frame_idx, t_sec, frame in iter_sampled_frames(cap, sample_fps=sample_fps):
+            for frame_idx, t_sec, frame in iter_sampled_frames(
+                cap,
+                sample_fps=sample_fps,
+                max_samples=eff_max_samples,
+                max_duration_sec=eff_max_dur,
+            ):
+                if _cancelled():
+                    was_cancelled = True
+                    _emit("cancelled", sampled_count, estimated_total, f"Cancelled at frame {sampled_count} of {estimated_total}")
+                    break
                 sampled_count += 1
+                est_total = max(estimated_total, sampled_count)
+                _emit("scanning", sampled_count, est_total, f"frame {sampled_count} of {est_total}")
                 h, w = frame.shape[:2]
                 dets = detector.detect_and_track(frame)
                 if not dets:
@@ -356,7 +398,13 @@ def analyze_video_pipeline(
             [(0.0, 0, offender_time, offender_det, offender_frame)],
         )
         scored_locs: list[tuple[float, int, float, VehicleDetection, np.ndarray, PlateLocation]] = []
-        for _vs, fidx, tsec, sd, sf in raw_samples:
+        if not was_cancelled:
+            _emit("locating", 0, len(raw_samples), f"Finding best plate frames (0 of {len(raw_samples)})")
+        for s_idx, (_vs, fidx, tsec, sd, sf) in enumerate(raw_samples, start=1):
+            if _cancelled():
+                was_cancelled = True
+                break
+            _emit("locating", s_idx, len(raw_samples), f"Checking plate crop {s_idx} of {len(raw_samples)}")
             loc = locate_plate_locked(sf, sd.bbox, use_lock) if use_lock is not None else None
             if loc is None:
                 loc = locate_plate(sf, sd.bbox)
@@ -367,7 +415,11 @@ def analyze_video_pipeline(
         top_locs = scored_locs[: max(1, max_plate_reads_per_track)]
         track_plate_cands[offender_det.track_id] = top_locs
 
-        for q_score, fidx, _tsec, _sd, _sf, loc in top_locs:
+        for o_idx, (q_score, fidx, _tsec, _sd, _sf, loc) in enumerate(top_locs, start=1):
+            if _cancelled():
+                was_cancelled = True
+                break
+            _emit("ocr", o_idx, len(top_locs), f"Reading top plate frame {o_idx} of {len(top_locs)}")
             try:
                 res = read_plate_from_location(
                     loc,
@@ -436,6 +488,8 @@ def analyze_video_pipeline(
 
     return {
         "job_id": job_id,
+        "cancelled": was_cancelled,
+        "full_video": full_video,
         "sampled_frames": sampled_count,
         "sample_fps": sample_fps,
         "detector_error": detector_error,
