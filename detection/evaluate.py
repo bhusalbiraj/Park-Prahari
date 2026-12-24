@@ -1,17 +1,18 @@
-"""Evaluate Park Prahari's plate preprocessing + OCR + normalization pipeline.
+"""Evaluate Park Prahari's plate reading pipeline on labeled images.
 
-Given a folder containing plate crop images and a `labels.csv` with columns:
+Given a folder containing plate images and a `labels.csv` with columns:
     filename,true_plate
 
-Prints:
-  - exact normalised accuracy (%)
-  - average similarity score (0-100)
-  - most common character mistakes
-  - average processing time per image (ms)
+Reports:
+  - plate found (%)
+  - characters correct (%) (exact normalised match & char similarity)
+  - final database match (%) (exact/auto-match & confirm-rescued via fuzzy match)
+  - breakdown by script/layout (if columns present)
+  - most common mistakes & average time per image (ms)
 
 Usage:
-    python3 detection/evaluate.py --folder data/plate_samples
-    python3 detection/evaluate.py --folder path/to/my_plates --debug
+    python3 detection/evaluate.py --folder data/synthetic_plates
+    python3 detection/evaluate.py --folder data/plate_samples --debug
 """
 
 from __future__ import annotations
@@ -30,14 +31,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from backend.db import get_connection
 from backend.services.nepal import normalise_plate
+from backend.services.plate_match import match_plate_against_records
 from detection.debug_utils import DebugStageWriter
-from detection.plate_locator import PlateLocation
+from detection.plate_locator import PlateLocation, locate_plate
 from detection.plate_ocr import get_ocr_status, read_plate_from_location
 
 
 def _character_mistakes(true_text: str, pred_text: str) -> list[str]:
-    """Return human-readable substitution/deletion/insertion pairs for error analysis."""
     matcher = SequenceMatcher(None, true_text, pred_text)
     mistakes: list[str] = []
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
@@ -50,62 +52,97 @@ def _character_mistakes(true_text: str, pred_text: str) -> list[str]:
     return mistakes
 
 
-def evaluate_folder(folder: Path, labels_name: str = "labels.csv", debug: bool = False) -> dict:
+def _load_db_records() -> list[dict]:
+    try:
+        conn = get_connection()
+        try:
+            return [dict(r) for r in conn.execute("SELECT * FROM owners ORDER BY id").fetchall()]
+        finally:
+            conn.close()
+    except Exception:
+        return []
+
+
+def evaluate_folder(
+    folder: Path,
+    labels_name: str = "labels.csv",
+    debug: bool = False,
+    run_locator: bool = False,
+) -> dict:
     labels_path = folder / labels_name
     if not labels_path.exists():
         raise SystemExit(f"labels CSV not found: {labels_path}")
 
     ocr_status = get_ocr_status()
+    db_records = _load_db_records()
     debug_writer = DebugStageWriter("evaluate", enabled=debug)
 
-    rows: list[tuple[str, str]] = []
+    rows: list[dict] = []
     with labels_path.open("r", encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         for row in reader:
             fname = (row.get("filename") or "").strip()
             true_plate = (row.get("true_plate") or "").strip()
             if fname and true_plate:
-                rows.append((fname, true_plate))
+                rows.append(
+                    {
+                        "filename": fname,
+                        "true_plate": true_plate,
+                        "script": (row.get("script") or "").strip(),
+                        "layout": (row.get("layout") or "").strip(),
+                        "condition": (row.get("condition") or "").strip(),
+                    }
+                )
 
     if not rows:
         raise SystemExit(f"No valid (filename, true_plate) rows found in {labels_path}")
 
-    print(f"Folder: {folder}")
-    print(f"Images listed: {len(rows)}")
-    print(f"EasyOCR available: {ocr_status.get('available')} ({ocr_status.get('reason', 'ready')})")
-    if not ocr_status.get("available"):
-        print("NOTE: Without EasyOCR installed, predictions will be blank and measured accuracy will honestly be 0.0%.")
-    print("-" * 72)
+    print(f"Folder: {folder} | Images: {len(rows)} | DB records: {len(db_records)}")
+    print(f"EasyOCR available: {ocr_status.get('available')} (mode: {'full locator+OCR' if run_locator else 'pre-cropped plate OCR'})")
+    print("-" * 82)
 
+    plate_found_count = 0
     exact_matches = 0
+    db_auto_matches = 0
+    db_rescued_matches = 0
     total_sim = 0.0
     total_ms = 0.0
     mistake_counter: Counter[str] = Counter()
+    group_stats: dict[str, list[int]] = {}
     results = []
 
-    for fname, true_plate in rows:
+    for row in rows:
+        fname = row["filename"]
         img_path = folder / fname
         if not img_path.exists():
             print(f"[SKIP] Missing image: {fname}")
             continue
-
         img = cv2.imread(str(img_path))
         if img is None:
             print(f"[SKIP] Could not read image: {fname}")
             continue
 
         t0 = time.perf_counter()
-        loc = PlateLocation(
-            crop=img,
-            bbox=(0, 0, img.shape[1], img.shape[0]),
-            confidence=1.0,
-            method="manual",
-        )
+        if run_locator:
+            loc = locate_plate(img, (0, 0, img.shape[1], img.shape[0]))
+            found = loc is not None and loc.method in ("model", "detector", "text_region", "contour")
+            if loc is None:
+                loc = PlateLocation(crop=img, bbox=(0, 0, img.shape[1], img.shape[0]), confidence=0.0, method="manual")
+        else:
+            loc = PlateLocation(crop=img, bbox=(0, 0, img.shape[1], img.shape[0]), confidence=1.0, method="manual")
+            found = True
+
         res = read_plate_from_location(loc, debug_writer=debug_writer, debug_label=img_path.stem)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         total_ms += elapsed_ms
 
-        true_norm = normalise_plate(true_plate)
+        if found and res.normalized_plate:
+            plate_found_count += 1
+        elif found and not run_locator:
+            # In pre-cropped mode, "plate found" means detector/OCR actually produced non-empty text
+            pass
+
+        true_norm = normalise_plate(row["true_plate"])
         pred_norm = res.normalized_plate
         compact_true = true_norm.replace(" ", "")
         compact_pred = pred_norm.replace(" ", "")
@@ -118,18 +155,45 @@ def evaluate_folder(folder: Path, labels_name: str = "labels.csv", debug: bool =
             for m in _character_mistakes(compact_true, compact_pred):
                 mistake_counter[m] += 1
 
+        # Final database match (auto_match >90 vs rescued confirm >=70)
+        db_status = "none"
+        db_ok = False
+        if db_records and pred_norm:
+            fm = match_plate_against_records(pred_norm, db_records)
+            db_status = fm["status"]
+            matched_key = fm.get("suggested_plate_key") or ""
+            if matched_key == compact_true:
+                if fm["status"] == "auto_match":
+                    db_auto_matches += 1
+                    db_rescued_matches += 1
+                    db_ok = True
+                elif fm["status"] == "confirm":
+                    db_rescued_matches += 1
+                    db_ok = True
+
+        if row["script"] or row["layout"]:
+            gkey = f"{row['script'] or '?'}_{row['layout'] or '?'}"
+            st = group_stats.setdefault(gkey, [0, 0, 0])  # [total, exact, db_ok]
+            st[0] += 1
+            if is_exact:
+                st[1] += 1
+            if db_ok:
+                st[2] += 1
+
         total_sim += sim
-        mark = "OK  " if is_exact else "MISS"
+        mark = "OK  " if is_exact else ("DBOK" if db_ok else "MISS")
         print(
-            f"[{mark}] {fname:24s} | true='{true_norm}' | pred='{pred_norm or '(empty)'}' "
-            f"| conf={res.confidence:.2f} | sim={sim:5.1f}% | {elapsed_ms:6.1f} ms"
+            f"[{mark}] {fname:20s} | true='{compact_true:11s}' | pred='{compact_pred or '(empty)':11s}' "
+            f"| conf={res.confidence:.2f} | sim={sim:5.1f}% | db={db_status:10s} | {elapsed_ms:6.0f}ms"
         )
         results.append(
             {
                 "filename": fname,
-                "true": true_norm,
-                "pred": pred_norm,
+                "true": compact_true,
+                "pred": compact_pred,
                 "exact": is_exact,
+                "db_ok": db_ok,
+                "db_status": db_status,
                 "similarity": round(sim, 2),
                 "ms": round(elapsed_ms, 2),
             }
@@ -139,32 +203,41 @@ def evaluate_folder(folder: Path, labels_name: str = "labels.csv", debug: bool =
     if evaluated == 0:
         raise SystemExit("No readable images were evaluated.")
 
-    accuracy = (exact_matches / evaluated) * 100.0
+    found_pct = (plate_found_count / evaluated) * 100.0
+    exact_pct = (exact_matches / evaluated) * 100.0
     avg_sim = total_sim / evaluated
+    db_auto_pct = (db_auto_matches / evaluated) * 100.0
+    db_rescued_pct = (db_rescued_matches / evaluated) * 100.0
     avg_ms = total_ms / evaluated
 
-    print("-" * 72)
-    print(f"Evaluated images : {evaluated}")
-    print(f"Exact accuracy   : {exact_matches}/{evaluated} ({accuracy:.1f}%)")
-    print(f"Avg similarity   : {avg_sim:.1f}%")
-    print(f"Avg time / image : {avg_ms:.1f} ms")
+    print("-" * 82)
+    print(f"Evaluated images       : {evaluated}")
+    print(f"Plate found (non-empty): {plate_found_count}/{evaluated} ({found_pct:.1f}%)")
+    print(f"Exact plate match      : {exact_matches}/{evaluated} ({exact_pct:.1f}%)")
+    print(f"Avg characters correct : {avg_sim:.1f}%")
+    print(f"Final DB auto-match    : {db_auto_matches}/{evaluated} ({db_auto_pct:.1f}%)")
+    print(f"Final DB auto+confirm  : {db_rescued_matches}/{evaluated} ({db_rescued_pct:.1f}%)")
+    print(f"Avg time / image       : {avg_ms:.0f} ms")
+    if group_stats:
+        print("Breakdown by script_layout:")
+        for gkey, (tot, ex, dbok) in sorted(group_stats.items()):
+            print(f"  {gkey:12s}: exact={ex}/{tot} ({ex/tot*100:.0f}%), db_ok={dbok}/{tot} ({dbok/tot*100:.0f}%)")
     if mistake_counter:
         print("Most common mistakes:")
-        for mistake, count in mistake_counter.most_common(6):
+        for mistake, count in mistake_counter.most_common(8):
             print(f"  {count}x  {mistake}")
-    else:
-        print("Most common mistakes: none recorded")
-
     if debug_writer.enabled:
-        print(f"Debug stage outputs saved to: {debug_writer.session_dir}")
+        print(f"Debug outputs saved to: {debug_writer.session_dir}")
 
     return {
         "evaluated": evaluated,
-        "exact_matches": exact_matches,
-        "accuracy_pct": round(accuracy, 2),
+        "plate_found_pct": round(found_pct, 2),
+        "exact_accuracy_pct": round(exact_pct, 2),
         "avg_similarity_pct": round(avg_sim, 2),
+        "db_auto_match_pct": round(db_auto_pct, 2),
+        "db_auto_plus_confirm_pct": round(db_rescued_pct, 2),
         "avg_time_ms": round(avg_ms, 2),
-        "top_mistakes": mistake_counter.most_common(6),
+        "top_mistakes": mistake_counter.most_common(8),
     }
 
 
@@ -173,13 +246,14 @@ def main() -> None:
     parser.add_argument(
         "--folder",
         type=Path,
-        default=PROJECT_ROOT / "data" / "plate_samples",
+        default=PROJECT_ROOT / "data" / "synthetic_plates",
         help="Folder with plate images and labels.csv",
     )
     parser.add_argument("--labels", default="labels.csv", help="CSV filename inside --folder")
     parser.add_argument("--debug", action="store_true", help="Save preprocessed variants to debug/")
+    parser.add_argument("--run-locator", action="store_true", help="Run full plate locator before OCR")
     args = parser.parse_args()
-    evaluate_folder(args.folder, labels_name=args.labels, debug=args.debug)
+    evaluate_folder(args.folder, labels_name=args.labels, debug=args.debug, run_locator=args.run_locator)
 
 
 if __name__ == "__main__":
