@@ -1,0 +1,104 @@
+{
+  "presets": [
+    {
+      "id": "preset_b5ae41ca",
+      "label": "Expensive one! ••••#wheelsofnepal #honda #typer #supercarsnepal #nepal.mp4",
+      "source_key": "Expensive one! ••••#wheelsofnepal #honda #typer #supercarsnepal #nepal.mp4",
+      "updated_at": "2026-12-24T22:11:02+05:45",
+      "zones": [
+        {
+          "id": "Z1",
+          "code": "Z1",
+          "name": "New Road No-Parking Curb",
+          "zone_type": "no_parking",
+          "warn_seconds": 10,
+          "warn_minutes": 0.17,
+          "visible": true,
+          "closed": true,
+          "polygon": [
+            [
+              0.08,
+              0.54
+            ],
+            [
+              0.46,
+              0.54
+            ],
+            [
+              0.48,
+              0.9
+            ],
+            [
+              0.06,
+              0.9
+            ]
+          ]
+        },
+        {
+          "id": "Z2",
+          "code": "Z2",
+          "name": "Putalisadak Footpath",
+          "zone_type": "footpath",
+          "warn_seconds": 10,
+          "warn_minutes": 0.17,
+          "visible": true,
+          "closed": true,
+          "polygon": [
+            [
+              0.54,
+              0.52
+            ],
+            [
+              0.94,
+              0.52
+            ],
+            [
+              0.96,
+              0.9
+            ],
+            [
+              0.52,
+              0.9
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "preset_a507d242",
+      "label": "thau 1",
+      "source_key": "AQOCQDqjvBAXs-fQ0swF9XVHwWwsjryyPpYTs73gieLzw-FiS4dnkmwCqv-C-jW5ooSpDCKNLcOHmn8UTFnpBLIrZZq6TxbyW9oAswH2Ow.mp4",
+      "updated_at": "2026-12-24T21:29:40+05:45",
+      "zones": [
+        {
+          "id": "Z1",
+          "code": "Z1",
+          "name": "New Road No-Parking Curb",
+          "zone_type": "no_parking",
+          "warn_seconds": 10,
+          "warn_minutes": 0.17,
+          "visible": true,
+          "closed": true,
+          "polygon": [
+            [
+              0.5235,
+              0.1772
+            ],
+            [
+              0.911,
+              0.1793
+            ],
+            [
+              0.9722,
+              0.8074
+            ],
+            [
+              0.5454,
+              0.8457
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

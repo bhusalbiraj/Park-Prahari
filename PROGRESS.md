@@ -80,6 +80,14 @@ Optional user setup: add `TELEGRAM_BOT_TOKEN` in `.env`, drop a sample street vi
 - [x] **Part D — Training guide & helper script** — added `docs/TRAIN_PLATE_MODEL.md` (beginner 4-step guide: 100–200 Nepali photos, Roboflow/Label Studio single `plate` class, YOLOv8 nano on Colab, save to `detection/models/plate.pt`, honest note on checking licences of pretrained models), `detection/train_plate.py` (never auto-starts without `--confirm-train`), and `debug/` + `*.pt` in `.gitignore`.
 - [x] **Final README & verification** — documented honest accuracy limits, staged pipeline, multi-zone editor, tests, `evaluate.py`, and training guide.
 
+### Round 5: Ready-made plate detector, 2-line plates & synthetic evaluation
+- [x] Installed `open-image-models[onnx]` (v0.6.0, MIT package; YOLOv9-tiny ONNX weights GPL-3.0 architecture lineage) and `rapidfuzz` (v4.0.1) in conda env `parkprahari` (Python 3.11) and added both to `requirements.txt`.
+- [x] Added `detection/plate_detector.py` and updated `detection/plate_locator.py` order: custom `plate.pt` → `open-image-models` ONNX (lower vehicle crop → full vehicle crop → full frame) → EasyOCR text regions → OpenCV contours → manual / locked box.
+- [x] Added two-line plate splitting (`split_two_line_plate`, `is_two_line_crop`) and tuned candidate/voter scoring to prevent short digit-only fragments from beating full alphanumeric plates.
+- [x] Added `detection/model_preloader.py` (background warmup on startup), `GET /api/video/models-status`, UI progress timer + 3-minute timeout message, and **Lock plate & re-scan vehicle** relative box reuse.
+- [x] Added `detection/generate_test_plates.py` (24 synthetic Latin + Devanagari, 1-line & 2-line plates with blur/tilt/dim/bright/noise/combo) and upgraded `detection/evaluate.py` metrics. Measured on **synthetic** plates: `24/24 (100%)` found, `23/24 (95.8%)` exact, `98.8%` avg chars correct, `23/24 (95.8%)` DB auto-match, `24/24 (100%)` DB auto+confirm (`19.5s`/img on CPU).
+- [x] Tested full pipeline on both uploaded real videos (`uploads/videos/vid_f14244e218.mp4` -> `detector`, voted `KMI77EV` 3/3 frames; `vid_c9bee58c7a.mp4` -> `detector`, dark/blurry `B AE 9000` correctly flagged low-confidence `58.4%`).
+
 ## Known issues
 - EasyOCR's Nepali (`ne`) model weights download on first OCR run when online; if offline or slow, it falls back gracefully to `en` or manual plate entry (`DISABLE_OCR=1`).
 - OpenStreetMap tiles need internet to show street map background imagery; pins, popups, distances, and all app flows still work with a friendly warning banner if offline.

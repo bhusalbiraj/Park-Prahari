@@ -38,25 +38,31 @@ Park Prahari is a student hackathon prototype for the **E-Governance** category 
 ### Staged Plate Reading Pipeline (`detection/`)
 
 1. **Vehicle detection & tracking** (`detection/vehicle_detector.py`): pretrained YOLO (car, motorcycle, bus, truck) with Ultralytics built-in tracking IDs.
-2. **Plate localisation** (`detection/plate_locator.py`): tries custom YOLO `detection/models/plate.pt` first → classical OpenCV rectangular contour fallback (`2:1` to `5:1` ratio in the lower half of the vehicle box) → manual click-and-drag box in the UI.
-3. **Preprocessing** (`detection/plate_preprocess.py`): padding, grayscale, upscale ≥300px wide, deskew when tilted, CLAHE contrast, denoise/sharpen, and adaptive threshold (3 variants).
-4. **OCR** (`detection/plate_ocr_engine.py`): EasyOCR `['en', 'ne']` run across every variant (with `A-Z0-9` allowlist on the English pass).
-5. **Multi-frame voting** (`detection/plate_voter.py`): confidence-weighted voting per tracked vehicle across frames.
+2. **Plate localisation** (`detection/plate_locator.py` + `detection/plate_detector.py`): tries custom `detection/models/plate.pt` (if present) → ready-made **`open-image-models` ONNX plate detector** (`yolo-v9-t-384-license-plate-end2end`, lower vehicle crop then full vehicle crop then full frame) → EasyOCR text-region finder → classical OpenCV contour fallback (`2:1` to `5:1` ratio) → manual drag box (with **Lock plate** relative box reuse across frames of that vehicle).
+   - **Licence note:** `open-image-models` (v0.6.0) Python code is **MIT License**. Its pretrained YOLOv9-tiny ONNX weights originate from `WongKinYiu/yolov9` (**GPL-3.0** architecture lineage); review that before any commercial redistribution.
+3. **Preprocessing & two-line plates** (`detection/plate_preprocess.py`): padding, grayscale, upscale ≥300px wide, safe Hough deskew, CLAHE contrast, denoise/sharpen (`denoised_sharp` runs first), and adaptive threshold (3 variants). Squarish bike/scooter plates are automatically split into overlapping top & bottom halves, read separately, and joined before normalising.
+4. **OCR** (`detection/plate_ocr_engine.py`): EasyOCR `['en', 'ne']` run across preprocessed variants (`A-Z0-9 ` allowlist on the English pass). Candidate scoring favours full alphanumeric plates over short digit-only fragments.
+5. **Multi-frame voting** (`detection/plate_voter.py`): confidence-weighted voting per tracked vehicle across frames (lightly down-weighting short digit-only fragments).
 6. **Normalisation** (`backend/services/nepal.py`): `normalise_plate()` handles Latin, Devanagari, mixed scripts, Devanagari digits, and position-aware OCR typos.
-7. **Fuzzy matching** (`backend/services/plate_match.py`): edit-distance matching (`rapidfuzz` or `difflib` fallback) with safe confirmation tiers.
-8. **Debug mode** (`detection/debug_utils.py`): enable with `--debug`, `DEBUG_PLATES=1`, or the UI checkbox to dump vehicle crops, plate crops, and preprocessed variants to `debug/` (gitignored).
+7. **Fuzzy matching** (`backend/services/plate_match.py`): edit-distance matching (`rapidfuzz` with `difflib` fallback) with safe confirmation tiers (`>90%` auto-match, `70–90%` confirm/edit, `<70%` not found).
+8. **Startup preload & debug** (`detection/model_preloader.py`, `detection/debug_utils.py`): warms up YOLO, ONNX plate detector, and EasyOCR in the background on server start so pages show live readiness status and never silently hang. Enable `--debug`, `DEBUG_PLATES=1`, or the UI checkbox to dump crops under `debug/` (gitignored).
 
-### Tests, Evaluation & Optional Plate Model Training
+### Tests & Synthetic Evaluation
 
 ```bash
-# Run plate normalisation, fuzzy match, voting, preprocessing & contour tests
-python3 -m unittest tests/test_plates.py -v
+# Run unit tests (normalisation, fuzzy match, voting, 2-line split, lock plate, deskew guard)
+python -m unittest tests/test_plates.py -v
 
-# Measure real accuracy & timing on labeled plate images (filename,true_plate)
-python3 detection/evaluate.py --folder data/plate_samples --debug
+# Generate synthetic Latin + Devanagari plates (1-line & 2-line, blur/tilt/dim/bright/noise)
+python detection/generate_test_plates.py --out data/synthetic_plates
+
+# Measure accuracy (plate found, characters correct, DB match, top mistakes, timing)
+python detection/evaluate.py --folder data/synthetic_plates
 ```
 
-To replace the OpenCV contour fallback with a custom YOLO plate detector, see [docs/TRAIN_PLATE_MODEL.md](docs/TRAIN_PLATE_MODEL.md) and the optional helper `detection/train_plate.py`.
+> **Honest note:** Synthetic PIL plates are much cleaner than real Kathmandu street photos. Measured accuracy on our 24 synthetic plates (`en`/`ne`, `1line`/`2line`) was **23/24 (95.8%) exact**, **98.8% avg characters correct**, **24/24 (100%) DB auto+confirm**; real-world accuracy on dark, blurry, or steep-angle footage will be lower.
+
+To train an optional custom YOLO plate detector later, see [docs/TRAIN_PLATE_MODEL.md](docs/TRAIN_PLATE_MODEL.md).
 
 ## Tech Stack
 

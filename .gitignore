@@ -21,6 +21,7 @@ runs/
 
 # Uploaded violation photos, debug crops & local DB
 debug/
+data/synthetic_plates/
 uploads/*
 !uploads/.gitkeep
 data/uploads/*
