@@ -79,6 +79,40 @@ def _safe_crop(
     return frame[cy1:cy2, cx1:cx2].copy(), (cx1, cy1, cx2, cy2)
 
 
+def _crop_vehicle_padded(
+    frame: np.ndarray,
+    vehicle_bbox: tuple[int, int, int, int],
+    pad_ratio: float = 0.10,
+) -> tuple[np.ndarray, tuple[int, int, int, int]]:
+    """Crop a vehicle bbox with proportional padding (default 10% on each side)."""
+    h, w = frame.shape[:2]
+    vx1, vy1, vx2, vy2 = [int(v) for v in vehicle_bbox]
+    vw = max(1, vx2 - vx1)
+    vh = max(1, vy2 - vy1)
+    pad_x = max(8, int(round(vw * pad_ratio)))
+    pad_y = max(8, int(round(vh * pad_ratio)))
+    cx1 = max(0, vx1 - pad_x)
+    cy1 = max(0, vy1 - pad_y)
+    cx2 = min(w, vx2 + pad_x)
+    cy2 = min(h, vy2 + pad_y)
+    if cx2 <= cx1 or cy2 <= cy1:
+        return np.empty((0, 0, 3), dtype=np.uint8), (0, 0, 0, 0)
+    return frame[cy1:cy2, cx1:cx2].copy(), (cx1, cy1, cx2, cy2)
+
+
+def _upscale_min_width_bgr(img: np.ndarray, min_width: int = 640) -> tuple[np.ndarray, float]:
+    """Upscale a BGR crop so its width is at least `min_width` pixels. Returns `(img, scale)`."""
+    if img is None or getattr(img, "size", 0) == 0:
+        return img, 1.0
+    h, w = img.shape[:2]
+    if w >= min_width or w <= 0 or h <= 0:
+        return img, 1.0
+    scale = float(min_width) / float(w)
+    new_w = max(min_width, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+    return cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_CUBIC), scale
+
+
 def _plate_pad_px(bbox: tuple[int, int, int, int], base_pad: int = 6) -> int:
     """Scale crop padding with plate size so tight detector boxes don't clip letters."""
     bw = max(1, bbox[2] - bbox[0])
@@ -139,16 +173,16 @@ def locate_plate_with_model(
 def locate_plate_with_onnx(
     frame: np.ndarray,
     vehicle_bbox: tuple[int, int, int, int],
-    conf: float = 0.25,
+    conf: float = 0.18,
     pad: int = 6,
     try_full_frame: bool = True,
+    pad_ratio: float = 0.10,
+    min_crop_width: int = 640,
 ) -> PlateLocation | None:
     """Primary ready-made detector: `open-image-models` pretrained ONNX plate detector.
 
-    Tries:
-      1) Lower part of the tracked vehicle crop (y >= 35%)
-      2) Full tracked vehicle crop (helpful for bikes/scooters)
-      3) Full frame as a second try (keeping plates inside/near the vehicle box)
+    Pass 1: Crop tracked vehicle with 10% padding, upscale to >= 640px wide, run detector.
+    Pass 2: Run detector on the full frame and collect plates inside/near the vehicle box.
     """
     if frame is None or getattr(frame, "size", 0) == 0:
         return None
@@ -156,45 +190,40 @@ def locate_plate_with_onnx(
     vx1, vy1, vx2, vy2 = [int(v) for v in vehicle_bbox]
     vx1, vy1 = max(0, vx1), max(0, vy1)
     vx2, vy2 = min(w, vx2), min(h, vy2)
-    vh = max(1, vy2 - vy1)
+    if vx2 <= vx1 or vy2 <= vy1:
+        return None
 
-    # 1) Lower part of vehicle crop
-    lower_box = (vx1, vy1 + int(vh * 0.35), vx2, vy2)
-    lower_crop, (ox, oy, _, _) = _safe_crop(frame, lower_box, pad=10)
-    if lower_crop.size > 0 and lower_crop.shape[0] >= 16 and lower_crop.shape[1] >= 16:
-        hits = detect_plate_boxes(lower_crop, conf_thresh=conf, max_results=3)
-        if hits:
-            best = hits[0]
-            fbox = (ox + best.x1, oy + best.y1, ox + best.x2, oy + best.y2)
-            pcrop, pbox = _safe_crop(frame, fbox, pad=_plate_pad_px(fbox, pad))
-            if pcrop.size > 0:
-                return PlateLocation(crop=pcrop, bbox=pbox, confidence=best.confidence, method="detector")
+    raw_candidates: list[tuple[tuple[int, int, int, int], float]] = []
 
-    # 2) Full vehicle crop (in case plate is higher up or vehicle bbox is tight)
-    veh_crop, (vox, voy, _, _) = _safe_crop(frame, (vx1, vy1, vx2, vy2), pad=12)
+    # Pass 1: Vehicle crop with 10% padding, upscaled to >= 640px wide
+    veh_crop, (vox, voy, _, _) = _crop_vehicle_padded(frame, (vx1, vy1, vx2, vy2), pad_ratio=pad_ratio)
     if veh_crop.size > 0 and veh_crop.shape[0] >= 16 and veh_crop.shape[1] >= 16:
-        hits = detect_plate_boxes(veh_crop, conf_thresh=max(0.20, conf - 0.05), max_results=3)
-        if hits:
-            best = hits[0]
-            fbox = (vox + best.x1, voy + best.y1, vox + best.x2, voy + best.y2)
-            pcrop, pbox = _safe_crop(frame, fbox, pad=_plate_pad_px(fbox, pad))
-            if pcrop.size > 0:
-                return PlateLocation(crop=pcrop, bbox=pbox, confidence=best.confidence, method="detector")
+        upscaled, scale = _upscale_min_width_bgr(veh_crop, min_width=min_crop_width)
+        hits = detect_plate_boxes(upscaled, conf_thresh=conf, max_results=8)
+        for b in hits:
+            fx1 = vox + int(round(b.x1 / scale))
+            fy1 = voy + int(round(b.y1 / scale))
+            fx2 = vox + int(round(b.x2 / scale))
+            fy2 = voy + int(round(b.y2 / scale))
+            raw_candidates.append(((fx1, fy1, fx2, fy2), b.confidence))
 
-    # 3) Full frame fallback (helps when YOLO vehicle box slightly missed the bumper)
+    # Pass 2: Full frame second pass (catches plates clipped by tight vehicle box)
     if try_full_frame:
-        hits = detect_plate_boxes(frame, conf_thresh=conf, max_results=5)
-        if hits:
-            # Prefer a plate inside/near the vehicle box
-            near = [b for b in hits if _box_center_in_rect((b.x1, b.y1, b.x2, b.y2), (vx1, vy1, vx2, vy2), margin=35)]
-            chosen = near[0] if near else None
-            if chosen is not None:
-                fbox = (chosen.x1, chosen.y1, chosen.x2, chosen.y2)
-                pcrop, pbox = _safe_crop(frame, fbox, pad=_plate_pad_px(fbox, pad))
-                if pcrop.size > 0:
-                    return PlateLocation(crop=pcrop, bbox=pbox, confidence=chosen.confidence, method="detector")
+        hits = detect_plate_boxes(frame, conf_thresh=conf, max_results=10)
+        for b in hits:
+            fbox = (b.x1, b.y1, b.x2, b.y2)
+            if _box_center_in_rect(fbox, (vx1, vy1, vx2, vy2), margin=max(24, int((vx2 - vx1) * 0.12))):
+                raw_candidates.append((fbox, b.confidence))
 
-    return None
+    if not raw_candidates:
+        return None
+
+    raw_candidates.sort(key=lambda item: item[1], reverse=True)
+    fbox, best_conf = raw_candidates[0]
+    pcrop, pbox = _safe_crop(frame, fbox, pad=_plate_pad_px(fbox, pad))
+    if pcrop.size == 0:
+        return None
+    return PlateLocation(crop=pcrop, bbox=pbox, confidence=best_conf, method="detector")
 
 
 def locate_plate_with_text_regions(
