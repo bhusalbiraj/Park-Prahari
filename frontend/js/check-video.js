@@ -168,28 +168,61 @@ async function runPipeline() {
       res.vehicle_in_zone ? `${res.offender_dwell_sec}s in zone` : "Check zone"
     );
 
-    // Step 4: OCR crop + manual fallback input
+    // Step 4: OCR crop + dual-script readout + manual fallback input
     await sleep(420);
     document.getElementById("s4-interactive").style.display = "block";
     const cropWrap = document.getElementById("s4-crop-wrap");
     cropWrap.innerHTML = res.plate_crop_url
-      ? `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Cropped plate" class="plate-crop-img" />`
+      ? `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Cropped plate" class="plate-crop-img" style="object-fit:contain;" />`
       : `<div class="plate-crop-empty">No crop<br/>(enter plate manually)</div>`;
     const input = document.getElementById("manual-plate-input");
     input.value = res.ocr_plate || "";
     const hint = document.getElementById("s4-hint");
-    if (res.ocr_confident && res.owner_found) {
-      hint.textContent = `EasyOCR read "${res.ocr_plate}" and matched a mock owner. Review or edit below.`;
+
+    const scriptLabel =
+      res.ocr_script === "ne"
+        ? "नेपाली (Devanagari)"
+        : res.ocr_script === "mixed"
+        ? "Mixed script"
+        : "English (Latin)";
+    const confPct = res.ocr_confidence ? `${Math.round(res.ocr_confidence * 100)}%` : "";
+    const candChips = (res.ocr_candidates || [])
+      .map(
+        (c) =>
+          `<button type="button" class="dest-chip" data-cand-plate="${PP.escapeHtml(c.plate)}">${PP.escapeHtml(c.raw_text)} (${Math.round((c.confidence || 0) * 100)}%)</button>`
+      )
+      .join(" ");
+    const candHtml = candChips
+      ? `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="font-size:0.74rem; color:var(--ink-muted);">OCR candidates:</span>${candChips}</div>`
+      : "";
+
+    if (res.ocr_plate && res.owner_found) {
+      hint.innerHTML =
+        `Detected <strong>${PP.escapeHtml(res.ocr_raw_text || res.ocr_plate)}</strong> ` +
+        `→ normalised <code>${PP.escapeHtml(res.ocr_plate)}</code> ` +
+        `<span class="badge badge-free">${PP.escapeHtml(scriptLabel)}${confPct ? ` · ${confPct}` : ""}</span>` +
+        ` — matched a mock owner!${candHtml}`;
       setStepState(4, "done", "OCR matched");
       await renderOwnerPreview(res.ocr_plate);
     } else if (res.ocr_plate) {
-      hint.textContent = `EasyOCR guessed "${res.ocr_plate}", but it wasn't matched in the mock DB. Please correct it below.`;
-      setStepState(4, "warn", "Needs check");
+      hint.innerHTML =
+        `Detected <strong>${PP.escapeHtml(res.ocr_raw_text || res.ocr_plate)}</strong> ` +
+        `→ normalised <code>${PP.escapeHtml(res.ocr_plate)}</code> ` +
+        `<span class="badge badge-info">${PP.escapeHtml(scriptLabel)}${confPct ? ` · ${confPct}` : ""}</span>. ` +
+        `Not in mock database yet — click below to check or edit it.${candHtml}`;
+      setStepState(4, "warn", "Detected · verify");
     } else {
-      hint.textContent = "EasyOCR wasn't confident (or is disabled). Type a plate below — e.g. Ba 1 Pa 2345 or बा १ प २३४५.";
+      hint.innerHTML = "EasyOCR could not read a clear plate from these frames. Type a plate below — e.g. <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>.";
       setStepState(4, "warn", "Manual entry");
       input.focus();
     }
+
+    hint.querySelectorAll("[data-cand-plate]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        input.value = btn.getAttribute("data-cand-plate");
+        renderOwnerPreview(input.value);
+      });
+    });
 
     // Show initial nearest parking preview even before confirm
     renderParkingOptions(res.parking_options || [], false);

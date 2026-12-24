@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 
 from detection.detector import VehicleDetection, VehicleDetector, crop_vehicle, draw_detections
-from detection.plate_ocr import clean_plate_text, read_plate_from_crop
+from detection.plate_ocr import clean_plate_text, locate_plate_candidates, read_plate_detailed
 from detection.zones import Zone, draw_zones
 
 
@@ -74,19 +74,30 @@ def inspect_video(video_path: Path, preview_out: Path) -> dict:
 
 
 def _crop_plate_candidate(frame: np.ndarray, bbox: tuple[int, int, int, int]) -> np.ndarray:
-    """Crop the lower-middle region of a vehicle where Nepali plates normally sit."""
+    """Crop the generous lower-middle vehicle region so plates are never sliced off."""
     h, w = frame.shape[:2]
     x1, y1, x2, y2 = bbox
     bw = max(1, x2 - x1)
     bh = max(1, y2 - y1)
-    px1 = max(0, x1 + int(bw * 0.12))
-    px2 = min(w, x2 - int(bw * 0.12))
-    py1 = max(0, y1 + int(bh * 0.55))
-    py2 = min(h, y2)
+    px1 = max(0, x1 + int(bw * 0.04))
+    px2 = min(w, x2 - int(bw * 0.04))
+    py1 = max(0, y1 + int(bh * 0.30))
+    py2 = min(h, y2 - int(bh * 0.04))
     crop = frame[py1:py2, px1:px2]
     if crop.size == 0:
         return crop_vehicle(frame, bbox)
     return crop.copy()
+
+
+def _vehicle_sharpness_score(frame: np.ndarray, bbox: tuple[int, int, int, int]) -> float:
+    """Estimate frame clarity × vehicle size so OCR prefers the clearest frames."""
+    v = crop_vehicle(frame, bbox, pad=0)
+    if v.size == 0:
+        return 0.0
+    gray = cv2.cvtColor(v, cv2.COLOR_BGR2GRAY) if v.ndim == 3 else v
+    lap = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    area = float(v.shape[0] * v.shape[1])
+    return lap * (area ** 0.35)
 
 
 def analyze_video_pipeline(
@@ -121,10 +132,11 @@ def analyze_video_pipeline(
     best_detection_list: list[VehicleDetection] = []
     best_frame_time: float = 0.0
 
-    # Track dwell time per approximate vehicle slot/track_id inside the zone
+    # Track dwell time and keep up to 3 sharpest frames per vehicle track
     first_seen_in_zone: dict[str, float] = {}
     last_seen_in_zone: dict[str, float] = {}
     best_zone_hit: tuple[float, float, VehicleDetection, np.ndarray] | None = None
+    track_samples: dict[str, list[tuple[float, float, VehicleDetection, np.ndarray]]] = {}
 
     try:
         if detector_error is None:
@@ -142,9 +154,15 @@ def analyze_video_pipeline(
                         vehicle_type_counts[d.class_name] = (
                             vehicle_type_counts.get(d.class_name, 0) + 1
                         )
+                        tid = d.track_id
+                        sharp = _vehicle_sharpness_score(frame, d.bbox)
+                        lst = track_samples.setdefault(tid, [])
+                        if len(lst) < 3 or sharp > lst[-1][0]:
+                            lst.append((sharp, t_sec, d, frame.copy()))
+                            lst.sort(key=lambda item: item[0], reverse=True)
+                            del lst[3:]
                         ax, ay = d.anchor_point
                         if zone.contains_point(ax, ay, w, h):
-                            tid = d.track_id
                             if tid not in first_seen_in_zone:
                                 first_seen_in_zone[tid] = t_sec
                             last_seen_in_zone[tid] = t_sec
@@ -215,6 +233,11 @@ def analyze_video_pipeline(
     plate_crop_name = ""
     evidence_name = ""
     ocr_plate = ""
+    ocr_raw_text = ""
+    ocr_script = ""
+    ocr_confidence = 0.0
+    ocr_reader = ""
+    ocr_candidates: list[dict] = []
     ocr_method = "manual_needed"
     ocr_confident = False
 
@@ -239,20 +262,55 @@ def analyze_video_pipeline(
         evidence_name = f"{job_id}_evidence_{uuid.uuid4().hex[:6]}.jpg"
         cv2.imwrite(str(out_dir / evidence_name), ev, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
-        # Save cropped plate region for Step 4 preview & run EasyOCR
-        plate_crop = _crop_plate_candidate(offender_frame, offender_det.bbox)
-        plate_crop_name = f"{job_id}_plate.jpg"
-        cv2.imwrite(str(out_dir / plate_crop_name), plate_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+        # Try up to 3 clearest frames of the offending vehicle with localized dual-script OCR
+        frames_to_try = track_samples.get(offender_det.track_id) or [(0.0, offender_time, offender_det, offender_frame)]
+        best_ocr: dict | None = None
+        all_frame_cands: dict[str, dict] = {}
+        vote_counts: dict[str, int] = {}
 
-        raw_plate, method = read_plate_from_crop(plate_crop, fallback_prompt=False, default_plate=None)
-        if method == "ocr" and raw_plate and raw_plate != "UNKNOWN PLATE":
-            ocr_plate = clean_plate_text(raw_plate)
+        for _, _, fdet, fimg in frames_to_try[:2]:
+            v_crop = crop_vehicle(fimg, fdet.bbox, pad=4)
+            cand_crops = locate_plate_candidates(v_crop, max_boxes=2)
+            fallback_crop = _crop_plate_candidate(fimg, fdet.bbox)
+            res = read_plate_detailed(fallback_crop, candidate_crops=cand_crops or None)
+            for c in res.get("candidates", []):
+                pk = c["plate"]
+                vote_counts[pk] = vote_counts.get(pk, 0) + 1
+                if pk not in all_frame_cands or c["score"] > all_frame_cands[pk]["score"]:
+                    all_frame_cands[pk] = dict(c)
+            if res.get("method") == "ocr" and res.get("plate"):
+                if best_ocr is None or (res["candidates"][0]["score"] > best_ocr["candidates"][0]["score"]):
+                    best_ocr = res
+                # Fast exit if we already got a super crisp reading
+                if res["candidates"] and res["candidates"][0]["score"] >= 0.90:
+                    break
+
+        # Cross-frame majority agreement tie-breaker
+        if all_frame_cands:
+            for pk, cand in all_frame_cands.items():
+                if vote_counts.get(pk, 0) >= 2:
+                    cand["score"] = round(cand["score"] + 0.08 * (vote_counts[pk] - 1), 3)
+            ranked_all = sorted(all_frame_cands.values(), key=lambda x: x["score"], reverse=True)
+            ocr_candidates = ranked_all[:5]
+
+        winning_crop = None
+        if best_ocr is not None and best_ocr.get("plate"):
+            top_plate = ocr_candidates[0] if ocr_candidates else best_ocr["candidates"][0]
+            ocr_plate = clean_plate_text(top_plate["plate"])
+            ocr_raw_text = top_plate["raw_text"]
+            ocr_script = top_plate["script"]
+            ocr_confidence = float(top_plate["confidence"])
+            ocr_reader = top_plate["reader"]
             ocr_method = "ocr"
-            ocr_confident = len(ocr_plate) >= 5
+            ocr_confident = len(ocr_plate) >= 5 and ocr_confidence >= 0.25
+            winning_crop = best_ocr.get("crop")
         else:
-            ocr_plate = ""
-            ocr_method = "manual_needed"
-            ocr_confident = False
+            winning_crop = _crop_plate_candidate(offender_frame, offender_det.bbox)
+
+        # Save the tight winning plate crop (or generous fallback) for Step 4 preview
+        plate_crop_name = f"{job_id}_plate.jpg"
+        if winning_crop is not None and winning_crop.size > 0:
+            cv2.imwrite(str(out_dir / plate_crop_name), winning_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
 
     return {
         "job_id": job_id,
@@ -273,6 +331,11 @@ def analyze_video_pipeline(
         "plate_crop_file": plate_crop_name,
         "evidence_file": evidence_name,
         "ocr_plate": ocr_plate,
+        "ocr_raw_text": ocr_raw_text,
+        "ocr_script": ocr_script,
+        "ocr_confidence": round(ocr_confidence, 3),
+        "ocr_reader": ocr_reader,
+        "ocr_candidates": ocr_candidates,
         "ocr_method": ocr_method,
         "ocr_confident": ocr_confident,
     }
