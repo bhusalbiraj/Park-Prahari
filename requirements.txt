@@ -10,6 +10,8 @@ python-multipart>=0.0.9
 ultralytics>=8.3.0
 opencv-python>=4.10.0
 easyocr>=1.7.1
+open-image-models[onnx]>=0.6.0
+rapidfuzz>=3.0.0
 numpy>=1.26.0
 pillow>=10.0.0
 
