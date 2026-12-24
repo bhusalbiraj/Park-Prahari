@@ -67,6 +67,8 @@ Optional user setup: add `TELEGRAM_BOT_TOKEN` in `.env`, drop a sample street vi
 - [x] Local Leaflet + free OpenStreetMap tiles (no API key) on heatmap, officer dashboard, parking page, and home page
 - [x] Upgraded English/Devanagari `normalise_plate()`, EasyOCR `['en','ne']` + crop preprocessing, `tests/test_plates.py` (passing), bilingual not-found message with edit & retry
 - [x] Working Telegram bot poller (`/start` deep link + plate reply), Link Telegram QR page (`/telegram.html`), `/api/telegram/status`, test message, SMS preview fallback
+- [x] Fixed Telegram `RLock` deadlock + `_offset` bug and verified live polling with `@ParkPrahariBot`
+- [x] Upgraded video plate detection: OpenCV plate-box localizer + dual EasyOCR readers (`en` + `ne+en`) + multi-frame clarity scoring for both English and Devanagari plates
 - [x] 35 demo Kathmandu parking places across 25 areas, custom green/red markers, OSM directions, `/parking.html` search/filter page, nearest 5 free spots in warnings
 - [x] "Where do you want to go?" destination search on home page with 62 built-in Kathmandu places, GPS, map click, 5 nearest spots + lines
 - [x] Updated README (Telegram setup + demo script), verified tests & live app, pushed to `origin main`
