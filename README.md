@@ -17,13 +17,46 @@ Park Prahari is a student hackathon prototype for the **E-Governance** category 
 - **"Where do you want to go?"** parking finder on the home page (`/index.html`) — English & Nepali, autocomplete over 62 built-in Kathmandu landmarks (zero paid geocoding), "Use my location" button, click-on-map picker, 5 nearest parking cards with walking time estimates, connecting lines on the map, and a friendly fallback message if nearby spots are full.
 - **35 demo Kathmandu parking places** (`/parking.html`) across 25 areas (Thamel, New Road, Durbar Marg, Ason, Indra Chowk, Putalisadak, Kamaladi, Baneshwor, Maitighar, Teku, Kalimati, Kalanki, Koteshwor, Balkhu, Lagankhel, Patan, Jawalakhel, Baluwatar, Lazimpat, Chabahil, Boudha, Maharajgunj, Bagbazar, Tripureshwor, Sundhara) with green/red markers, OSM **Directions** links, search, area filter, and **Free only** toggle.
 - **Free OpenStreetMap maps (no API key)** — Leaflet JS/CSS, `leaflet.heat`, marker icons, and `qrcode.min.js` saved locally in `frontend/vendor/` so the app loads quickly even on slow internet, with friendly fallback messages if background tiles fail to load.
-- **English & Devanagari number plates** — single `normalise_plate()` function handling Latin (`Ba 1 Pa 1234`, `BA-01-PA-1234`), Devanagari (`बा १ प १२३४`), mixed forms, and positional OCR fixes (`O/0`, `I/1`, `S/5`, `B/8`). EasyOCR configured for `['en', 'ne']` with crop preprocessing (grayscale, upscale, contrast). Clear bilingual not-found message with **Edit plate and retry** instead of creating fake violations.
+- **English & Devanagari number plates** — single `normalise_plate()` function handling Latin (`Ba 1 Pa 1234`, `BA-01-PA-1234`), Devanagari (`बा १ प १२३४`), mixed forms, and positional OCR fixes (`O/0`, `I/1`, `Z/2`, `S/5`, `G/6`, `T/7`, `B/8`, `8A->BA`, `P4->PA`). EasyOCR configured for `['en', 'ne']` with 3-variant crop preprocessing. Clear bilingual not-found message with **Edit plate and retry** instead of creating fake violations.
 - **Working Telegram Bot + Link Telegram page (`/telegram.html`)** — deep links (`t.me/<bot>?start=<PLATE>`) and local QR codes for each demo owner, `/api/telegram/status`, **Send test message**, and automatic **SMS preview** fallback if unconfigured or offline.
-- **Check a Video (`/check-video.html`)** — upload/select a video and watch the 7-step YOLO + zone + OCR + lookup + warning + nearest-5 parking pipeline.
+- **Check a Video (`/check-video.html`)** — interactive multi-zone drawing tool on frame 1 (drag points, undo/clear/close shape, red **No Parking** / orange **Footpath Blocked**, minutes allowed, side panel, save/load presets, live preview with bottom-centre wheel checks) + staged plate reading + manual drag-box fallback + 3-tier fuzzy DB match confirmation.
 - **Officer dashboard (`/officer.html`)** — live OSM mini-map, photo proof, Approve/Reject, repeat offender count, nearest 5 free spots, flip Free/Full demo buttons, Simulate Detection, and 5s auto-refresh.
 - **Hotspot heatmap (`/heatmap.html`)** — Leaflet.js + `leaflet.heat` with OSM tiles, zone hotspot pins, and green/red parking pins.
 - **Weekly municipality report (`/report.html`)** — 7-day summary with AD/BS dates and Print/PDF export.
 - **Bilingual EN / नेपाली toggle** across the UI and warnings.
+
+## Honest Note on Number Plate Reading Accuracy
+
+> **Nepali number plate reading is imperfect.** Real Kathmandu footage mixes embossed Latin plates, Devanagari plates, steep angles, shadows, motion blur, and small bike/scooter plates. Park Prahari **never pretends to be 100% accurate**:
+> - Every reading displays the **plate crop**, **raw OCR text**, **normalised plate**, **confidence score**, and which method found the plate (`model` / `contour` / `manual`).
+> - Fuzzy database matching compares normalised readings against the database using edit distance (`rapidfuzz` or `difflib`):
+>   - **Above 90%**: auto-match.
+>   - **70–90%**: asks *"Did you mean ...?"* with **Confirm / Edit**.
+>   - **Below 70%**: shows *"No vehicle found in the database for this number plate"* / *"यो नम्बर प्लेट डाटाबेसमा फेला परेन"* with an edit box.
+> - **No violation is ever created automatically from an unconfirmed low-confidence match.**
+
+### Staged Plate Reading Pipeline (`detection/`)
+
+1. **Vehicle detection & tracking** (`detection/vehicle_detector.py`): pretrained YOLO (car, motorcycle, bus, truck) with Ultralytics built-in tracking IDs.
+2. **Plate localisation** (`detection/plate_locator.py`): tries custom YOLO `detection/models/plate.pt` first → classical OpenCV rectangular contour fallback (`2:1` to `5:1` ratio in the lower half of the vehicle box) → manual click-and-drag box in the UI.
+3. **Preprocessing** (`detection/plate_preprocess.py`): padding, grayscale, upscale ≥300px wide, deskew when tilted, CLAHE contrast, denoise/sharpen, and adaptive threshold (3 variants).
+4. **OCR** (`detection/plate_ocr_engine.py`): EasyOCR `['en', 'ne']` run across every variant (with `A-Z0-9` allowlist on the English pass).
+5. **Multi-frame voting** (`detection/plate_voter.py`): confidence-weighted voting per tracked vehicle across frames.
+6. **Normalisation** (`backend/services/nepal.py`): `normalise_plate()` handles Latin, Devanagari, mixed scripts, Devanagari digits, and position-aware OCR typos.
+7. **Fuzzy matching** (`backend/services/plate_match.py`): edit-distance matching (`rapidfuzz` or `difflib` fallback) with safe confirmation tiers.
+8. **Debug mode** (`detection/debug_utils.py`): enable with `--debug`, `DEBUG_PLATES=1`, or the UI checkbox to dump vehicle crops, plate crops, and preprocessed variants to `debug/` (gitignored).
+
+### Tests, Evaluation & Optional Plate Model Training
+
+```bash
+# Run plate normalisation, fuzzy match, voting, preprocessing & contour tests
+python3 -m unittest tests/test_plates.py -v
+
+# Measure real accuracy & timing on labeled plate images (filename,true_plate)
+python3 detection/evaluate.py --folder data/plate_samples --debug
+```
+
+To replace the OpenCV contour fallback with a custom YOLO plate detector, see [docs/TRAIN_PLATE_MODEL.md](docs/TRAIN_PLATE_MODEL.md) and the optional helper `detection/train_plate.py`.
 
 ## Tech Stack
 
