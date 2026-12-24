@@ -29,7 +29,13 @@ def _run_preload() -> None:
             print(f"[PRELOAD] YOLO preload skipped ({exc})")
 
         try:
-            preload_plate_detector()
+            ok = preload_plate_detector()
+            if ok:
+                st = get_plate_detector_status()
+                print(
+                    f"[PRELOAD] ONNX plate detector ready: providers={st.get('providers')} "
+                    f"cpu_only={st.get('cpu_only')}"
+                )
         except Exception as exc:
             print(f"[PRELOAD] Plate detector preload skipped ({exc})")
 
