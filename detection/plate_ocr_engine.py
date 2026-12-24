@@ -117,20 +117,10 @@ def run_ocr_on_variants(
             en_results = active_reader.readtext(
                 img,
                 detail=1,
-                paragraph=True,
+                paragraph=False,
                 allowlist=EN_ALLOWLIST,
             )
-            for item in en_results:
-                text, conf = _unpack_result(item)
-                if text and conf >= min_conf:
-                    candidates.append(
-                        OCRCandidate(
-                            raw_text=text.strip(),
-                            confidence=round(float(conf), 4),
-                            variant=variant_name,
-                            lang_pass="en",
-                        )
-                    )
+            _collect_line_and_combined(en_results, variant_name, "en", min_conf, candidates)
         except Exception as exc:
             print(f"[OCR] English pass failed on {variant_name}: {exc}")
 
@@ -140,19 +130,9 @@ def run_ocr_on_variants(
                 ne_results = active_reader.readtext(
                     img,
                     detail=1,
-                    paragraph=True,
+                    paragraph=False,
                 )
-                for item in ne_results:
-                    text, conf = _unpack_result(item)
-                    if text and conf >= min_conf:
-                        candidates.append(
-                            OCRCandidate(
-                                raw_text=text.strip(),
-                                confidence=round(float(conf), 4),
-                                variant=variant_name,
-                                lang_pass="en+ne",
-                            )
-                        )
+                _collect_line_and_combined(ne_results, variant_name, "en+ne", min_conf, candidates)
             except Exception as exc:
                 print(f"[OCR] EN+NE pass failed on {variant_name}: {exc}")
 
@@ -160,12 +140,74 @@ def run_ocr_on_variants(
     return candidates
 
 
-def _unpack_result(item) -> tuple[str, float]:
-    """Handle EasyOCR tuples whether detail=1 returns 2 or 3 elements."""
+def _collect_line_and_combined(
+    results: list,
+    variant_name: str,
+    lang_pass: str,
+    min_conf: float,
+    out: list[OCRCandidate],
+) -> None:
+    """Keep individual fragments AND a reading-order joined plate candidate with real mean conf."""
+    parsed: list[tuple[float, float, str, float]] = []
+    for item in results or []:
+        text, conf, cx, cy = _unpack_result(item)
+        cleaned = text.strip()
+        if not cleaned:
+            continue
+        parsed.append((cy, cx, cleaned, conf))
+        if conf >= min_conf and len(cleaned) >= 4:
+            out.append(
+                OCRCandidate(
+                    raw_text=cleaned,
+                    confidence=round(conf, 4),
+                    variant=variant_name,
+                    lang_pass=lang_pass,
+                )
+            )
+
+    if len(parsed) >= 2:
+        # Sort top-to-bottom (row buckets) then left-to-right to handle 2-line bike/scooter plates
+        avg_h = 24.0
+        parsed.sort(key=lambda p: (round(p[0] / avg_h), p[1]))
+        joined = " ".join(p[2] for p in parsed).strip()
+        mean_conf = sum(p[3] for p in parsed) / len(parsed)
+        if joined and mean_conf >= min_conf:
+            out.append(
+                OCRCandidate(
+                    raw_text=joined,
+                    confidence=round(float(mean_conf), 4),
+                    variant=variant_name,
+                    lang_pass=lang_pass,
+                )
+            )
+    elif len(parsed) == 1:
+        _, _, cleaned, conf = parsed[0]
+        if len(cleaned) < 4 and conf >= min_conf:
+            out.append(
+                OCRCandidate(
+                    raw_text=cleaned,
+                    confidence=round(float(conf), 4),
+                    variant=variant_name,
+                    lang_pass=lang_pass,
+                )
+            )
+
+
+def _unpack_result(item) -> tuple[str, float, float, float]:
+    """Extract (text, confidence, center_x, center_y) from an EasyOCR detail=1 item."""
     if isinstance(item, (tuple, list)):
         if len(item) == 3:
-            return str(item[1] or ""), float(item[2] or 0.0)
+            bbox, text, conf = item
+            cx, cy = 0.0, 0.0
+            try:
+                if bbox and len(bbox) >= 4:
+                    xs = [float(pt[0]) for pt in bbox]
+                    ys = [float(pt[1]) for pt in bbox]
+                    cx = sum(xs) / len(xs)
+                    cy = sum(ys) / len(ys)
+            except Exception:
+                pass
+            return str(text or ""), float(conf or 0.0), cx, cy
         if len(item) == 2:
-            # paragraph=True returns (bbox, text) without confidence
-            return str(item[1] or ""), 0.50
-    return "", 0.0
+            return str(item[1] or ""), 0.0, 0.0, 0.0
+    return "", 0.0, 0.0, 0.0
