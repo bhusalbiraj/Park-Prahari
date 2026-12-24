@@ -308,16 +308,21 @@ def locate_plate_with_text_regions(
     reader=None,
     pad: int = 6,
 ) -> PlateLocation | None:
-    """Fallback 2: use EasyOCR's CRAFT text-region detector inside lower half of vehicle."""
+    """Fallback 2: EasyOCR CRAFT text-region detector on the vehicle crop."""
     if frame is None or getattr(frame, "size", 0) == 0:
         return None
     if reader is None:
         try:
-            from detection.plate_ocr_engine import get_ocr_reader
+            from detection.plate_ocr_engine import get_en_ocr_reader
 
-            reader = get_ocr_reader(["en", "ne"])
+            reader = get_en_ocr_reader()
         except Exception:
-            reader = None
+            try:
+                from detection.plate_ocr_engine import get_ocr_reader
+
+                reader = get_ocr_reader(["en"])
+            except Exception:
+                reader = None
     if reader is None or not hasattr(reader, "detect"):
         return None
 
@@ -326,13 +331,14 @@ def locate_plate_with_text_regions(
     vx1, vy1 = max(0, vx1), max(0, vy1)
     vx2, vy2 = min(w, vx2), min(h, vy2)
     vh = max(1, vy2 - vy1)
-    lower_box = (vx1, vy1 + int(vh * 0.40), vx2, vy2)
-    roi, (ox, oy, _, _) = _safe_crop(frame, lower_box, pad=4)
+    lower_box = (vx1, vy1 + int(vh * LOWER_VEHICLE_TOP_FRAC), vx2, vy2)
+    roi, (ox, oy, _, _) = _safe_crop(frame, lower_box, pad=6)
     if roi.size == 0 or roi.shape[0] < 16 or roi.shape[1] < 24:
         return None
 
+    roi_up, scale = _upscale_min_width_bgr(roi, min_width=480)
     try:
-        horiz_list, _free_list = reader.detect(roi)
+        horiz_list, _free_list = reader.detect(roi_up)
     except Exception as exc:
         print(f"[PLATE] EasyOCR text-region finder skipped ({exc}).")
         return None
@@ -341,31 +347,22 @@ def locate_plate_with_text_regions(
     if not boxes:
         return None
 
-    roi_h, roi_w = roi.shape[:2]
-    roi_area = float(roi_h * roi_w)
-    scored: list[tuple[float, tuple[int, int, int, int]]] = []
+    raw_cands: list[tuple[tuple[int, int, int, int], float]] = []
     for box in boxes:
         try:
             x_min, x_max, y_min, y_max = [int(v) for v in box[:4]]
         except Exception:
             continue
-        bw = max(1, x_max - x_min)
-        bh = max(1, y_max - y_min)
-        area = float(bw * bh)
-        if area < max(120.0, roi_area * 0.008) or area > roi_area * 0.55:
-            continue
-        aspect = bw / float(bh)
-        if not (1.0 <= aspect <= 6.5):
-            continue
-        cx_norm = (x_min + bw / 2.0) / max(1.0, roi_w)
-        center_bonus = 1.0 - min(1.0, abs(cx_norm - 0.5) * 1.6)
-        score = 0.5 * center_bonus + 0.5 * min(1.0, area / (roi_area * 0.14))
-        scored.append((score, (ox + x_min, oy + y_min, ox + x_max, oy + y_max)))
+        fx1 = ox + int(round(x_min / scale))
+        fy1 = oy + int(round(y_min / scale))
+        fx2 = ox + int(round(x_max / scale))
+        fy2 = oy + int(round(y_max / scale))
+        raw_cands.append(((fx1, fy1, fx2, fy2), 0.50))
 
-    if not scored:
+    ranked = filter_and_rank_plate_candidates(raw_cands, (vx1, vy1, vx2, vy2))
+    if not ranked:
         return None
-    scored.sort(key=lambda item: item[0], reverse=True)
-    best_score, fbox = scored[0]
+    best_score, fbox, _conf = ranked[0]
     pcrop, pbox = _safe_crop(frame, fbox, pad=_plate_pad_px(fbox, pad))
     if pcrop.size == 0:
         return None
@@ -380,11 +377,11 @@ def locate_plate_with_text_regions(
 def locate_plate_with_contours(
     frame: np.ndarray,
     vehicle_bbox: tuple[int, int, int, int],
-    min_aspect: float = 1.9,
-    max_aspect: float = 5.2,
+    min_aspect: float = MIN_PLATE_ASPECT,
+    max_aspect: float = MAX_PLATE_ASPECT,
     pad: int = 6,
 ) -> PlateLocation | None:
-    """Fallback 3: classical OpenCV contour search in the lower half of the vehicle box."""
+    """Fallback 3: classical OpenCV contour search in the lower 70% of the vehicle box."""
     h, w = frame.shape[:2]
     vx1, vy1, vx2, vy2 = [int(v) for v in vehicle_bbox]
     vx1, vy1 = max(0, vx1), max(0, vy1)
@@ -394,7 +391,7 @@ def locate_plate_with_contours(
 
     vh = vy2 - vy1
     vw = vx2 - vx1
-    roi_y1 = vy1 + int(vh * 0.45)
+    roi_y1 = vy1 + int(vh * LOWER_VEHICLE_TOP_FRAC)
     roi = frame[roi_y1:vy2, vx1:vx2]
     if roi.size == 0 or roi.shape[0] < 14 or roi.shape[1] < 24:
         return None
