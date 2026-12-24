@@ -19,18 +19,22 @@ async function loadStats() {
 
 async function loadTelegramStatus() {
   try {
-    const t = await PP.api("/api/owners/telegram/status");
+    const t = await PP.api("/api/telegram/status");
     const badge = document.getElementById("tg-badge");
     const note = document.getElementById("tg-note");
     if (!badge || !note) return;
-    if (t.configured) {
+    if (t.ok) {
       badge.className = "badge badge-free";
-      badge.textContent = "Bot connected";
-      note.textContent = "TELEGRAM_BOT_TOKEN is configured. Owners who pressed Start and saved a chat ID receive live bilingual warnings.";
+      badge.textContent = t.bot_username ? `@${t.bot_username}` : "Bot connected";
+      note.innerHTML = `${PP.escapeHtml(t.message)} <a href="telegram.html" style="color:var(--himal);font-weight:700;text-decoration:underline;">Manage links &amp; QR →</a>`;
+    } else if (t.status === "invalid_token") {
+      badge.className = "badge badge-full";
+      badge.textContent = "Invalid token";
+      note.innerHTML = `${PP.escapeHtml(t.message)} <a href="telegram.html" style="color:var(--himal);font-weight:700;text-decoration:underline;">Open Link Telegram →</a>`;
     } else {
       badge.className = "badge badge-warning";
       badge.textContent = "SMS preview mode";
-      note.textContent = "No Telegram token set in .env yet. Every alert still saves a polite Nepali + English SMS preview below each card.";
+      note.innerHTML = `${PP.escapeHtml(t.message)} Every alert still saves a Nepali + English SMS preview. <a href="telegram.html" style="color:var(--himal);font-weight:700;text-decoration:underline;">Link Telegram &amp; QR →</a>`;
     }
   } catch {}
 }
