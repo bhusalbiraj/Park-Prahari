@@ -16,13 +16,16 @@ import threading
 import numpy as np
 
 DEFAULT_ONNX_MODEL = os.getenv("PLATE_ONNX_MODEL", "yolo-v9-t-384-license-plate-end2end")
-DEFAULT_CONF = float(os.getenv("PLATE_ONNX_CONF", "0.25"))
+# Keep session threshold low (~0.12) so downstream candidate filtering/ranking can inspect weak hits
+DEFAULT_SESSION_CONF = float(os.getenv("PLATE_ONNX_SESSION_CONF", "0.12"))
+DEFAULT_CONF = float(os.getenv("PLATE_ONNX_CONF", "0.18"))
 
 _LOCK = threading.Lock()
 _DETECTOR = None
 _MODEL_NAME = DEFAULT_ONNX_MODEL
 _LOAD_ERROR: str | None = None
 _LOADING = False
+_PROVIDERS_LOGGED = False
 
 
 @dataclass
@@ -35,9 +38,18 @@ class DetectedPlateBox:
     label: str = "License Plate"
 
 
+def _get_session_providers(det) -> list[str]:
+    if det is not None and hasattr(det, "model") and hasattr(det.model, "get_providers"):
+        try:
+            return list(det.model.get_providers())
+        except Exception:
+            return []
+    return []
+
+
 def get_plate_detector(model_name: str | None = None, conf_thresh: float | None = None):
-    """Lazily initialize the pretrained ONNX plate detector (thread-safe singleton)."""
-    global _DETECTOR, _LOAD_ERROR, _LOADING, _MODEL_NAME
+    """Lazily initialize the pretrained ONNX plate detector forced to CPUExecutionProvider."""
+    global _DETECTOR, _LOAD_ERROR, _LOADING, _MODEL_NAME, _PROVIDERS_LOGGED
     target = model_name or DEFAULT_ONNX_MODEL
     if _DETECTOR is not None:
         return _DETECTOR
@@ -56,14 +68,25 @@ def get_plate_detector(model_name: str | None = None, conf_thresh: float | None 
         try:
             from open_image_models import create_detector
 
+            session_conf = min(
+                DEFAULT_SESSION_CONF,
+                conf_thresh if conf_thresh is not None else DEFAULT_SESSION_CONF,
+            )
             _DETECTOR = create_detector(
                 target,
-                conf_thresh=conf_thresh if conf_thresh is not None else DEFAULT_CONF,
+                conf_thresh=session_conf,
                 providers=["CPUExecutionProvider"],
             )
             _MODEL_NAME = target
             _LOAD_ERROR = None
-            print("[PLATE] Loaded ONNX plate detector with providers:", _DETECTOR.model.get_providers())
+            providers = _get_session_providers(_DETECTOR)
+            if not _PROVIDERS_LOGGED:
+                cpu_only = providers == ["CPUExecutionProvider"]
+                print(
+                    f"[PLATE] ONNX plate detector providers: {providers} "
+                    f"(cpu_only={cpu_only})"
+                )
+                _PROVIDERS_LOGGED = True
             return _DETECTOR
         except Exception as exc:
             _LOAD_ERROR = f"open-image-models failed to load ({exc})"
@@ -87,17 +110,14 @@ def preload_plate_detector() -> bool:
 
 
 def get_plate_detector_status() -> dict:
-    providers = []
-    if _DETECTOR is not None and hasattr(_DETECTOR, "model"):
-        try:
-            providers = list(_DETECTOR.model.get_providers())
-        except Exception:
-            providers = []
+    providers = _get_session_providers(_DETECTOR)
     return {
         "model": _MODEL_NAME,
         "loaded": _DETECTOR is not None,
         "loading": _LOADING,
         "providers": providers,
+        "cpu_only": providers == ["CPUExecutionProvider"] if providers else None,
+        "default_conf": DEFAULT_CONF,
         "error": _LOAD_ERROR,
         "package_license": "MIT",
         "weights_note": "YOLOv9 architecture lineage (GPL-3.0); verify before commercial redistribution",
@@ -107,7 +127,7 @@ def get_plate_detector_status() -> dict:
 def detect_plate_boxes(
     image: np.ndarray,
     conf_thresh: float = DEFAULT_CONF,
-    max_results: int = 5,
+    max_results: int = 8,
 ) -> list[DetectedPlateBox]:
     """Run pretrained ONNX license plate detector on a BGR image (returns [] quietly on failure)."""
     if image is None or getattr(image, "size", 0) == 0 or image.ndim < 2 or min(image.shape[:2]) < 4:
