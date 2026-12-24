@@ -47,6 +47,41 @@ def detect_script(raw: str) -> str:
     return "en"
 
 
+def classify_plate_script(candidates: list[OCRCandidate] | None = None, raw_text: str = "") -> str:
+    """Classify a plate crop as 'ne', 'en', or 'mixed' using char stats & per-script OCR confidence."""
+    en_best = 0.0
+    dev_best = 0.0
+    dev_chars = 0
+    lat_chars = 0
+
+    for c in candidates or []:
+        txt = c.raw_text or ""
+        n_dev = sum(1 for ch in txt if "\u0900" <= ch <= "\u097F")
+        n_lat = sum(1 for ch in txt if ("A" <= ch <= "Z") or ("a" <= ch <= "z"))
+        dev_chars += n_dev
+        lat_chars += n_lat
+        lp = (c.lang_pass or "").lower()
+        if lp.startswith(("ne", "hi")) and n_dev > 0:
+            dev_best = max(dev_best, float(c.confidence))
+        elif lp.startswith("en") and n_lat > 0:
+            en_best = max(en_best, float(c.confidence))
+
+    if raw_text:
+        raw_script = detect_script(raw_text)
+        if en_best == 0.0 and dev_best == 0.0:
+            return raw_script
+
+    if dev_best > 0.0 and en_best > 0.0:
+        if abs(dev_best - en_best) <= 0.12 and dev_chars > 0 and lat_chars > 0:
+            return "mixed"
+        return "ne" if dev_best > en_best else "en"
+    if dev_best > 0.0:
+        return "ne"
+    if en_best > 0.0:
+        return "en"
+    return detect_script(raw_text)
+
+
 @dataclass
 class PlateReadResult:
     raw_text: str = ""
@@ -166,11 +201,12 @@ def read_plate_from_location(
             best_cand = cand
             best_norm = norm
 
+    detected_script = classify_plate_script(ocr_candidates, best_cand.raw_text if best_cand else "")
     res = PlateReadResult(
         raw_text=best_cand.raw_text if best_cand else "",
         normalized_plate=best_norm if best_cand else "",
         confidence=best_cand.confidence if best_cand else 0.0,
-        script=detect_script(best_cand.raw_text) if best_cand else "en",
+        script=detected_script,
         locator_method=location.method,
         locator_confidence=location.confidence,
         ocr_method="ocr" if best_cand else "manual_needed",
@@ -310,6 +346,7 @@ def save_violation_photo(
 
 __all__ = [
     "PlateReadResult",
+    "classify_plate_script",
     "clean_plate_text",
     "detect_script",
     "get_ocr_reader",
