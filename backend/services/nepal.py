@@ -18,9 +18,23 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 NPT = timezone(timedelta(hours=5, minutes=45))
 
-# Devanagari digits -> ASCII digits
-DEV_DIGIT_MAP = str.maketrans("०१२३४५६७८९", "0123456789")
-ASCII_TO_DEV_DIGITS = str.maketrans("0123456789", "०१२३४५६७८९")
+# Single shared lookup table mapping Devanagari <-> Latin tokens & digits.
+# Both normalisation (Devanagari -> Latin) and display/matching reverse lookup
+# derive from this one table so the two scripts never drift out of sync.
+DEV_LATIN_DIGIT_TABLE: list[tuple[str, str]] = [
+    ("०", "0"),
+    ("१", "1"),
+    ("२", "2"),
+    ("३", "3"),
+    ("४", "4"),
+    ("५", "5"),
+    ("६", "6"),
+    ("७", "7"),
+    ("८", "8"),
+    ("९", "9"),
+]
+DEV_DIGIT_MAP = str.maketrans({d: a for d, a in DEV_LATIN_DIGIT_TABLE})
+ASCII_TO_DEV_DIGITS = str.maketrans({a: d for d, a in DEV_LATIN_DIGIT_TABLE})
 
 # OCR lookalike letters -> digits (used ONLY where digits are expected)
 _OCR_DIGIT_FIX = str.maketrans({
@@ -47,9 +61,9 @@ _OCR_LETTER_FIX = str.maketrans({
     "8": "B",
 })
 
-# Common Devanagari vehicle plate words/letters -> standardized Latin equivalents.
+# Canonical Devanagari <-> Latin vehicle plate words/letters.
 # Ordered longest-first so multi-character words match before single letters.
-DEV_TOKEN_REPLACEMENTS: list[tuple[str, str]] = [
+DEV_LATIN_TOKEN_TABLE: list[tuple[str, str]] = [
     ("सुदूरपश्चिम", "SUDURPASCHIM"),
     ("बागमती", "BAGMATI"),
     ("गण्डकी", "GANDAKI"),
@@ -59,7 +73,7 @@ DEV_TOKEN_REPLACEMENTS: list[tuple[str, str]] = [
     ("मधेश", "MADHESH"),
     ("प्रदेश", "PRADESH"),
     ("बा.प्र", "BA PR"),
-    ("प्र.", "PR "),
+    ("प्र.", "PR"),
     ("प्र", "PR"),
     ("बा", "BA"),
     ("को", "KO"),
@@ -87,6 +101,42 @@ DEV_TOKEN_REPLACEMENTS: list[tuple[str, str]] = [
     ("ह", "HA"),
     ("न", "NA"),
 ]
+
+# Forward lookup (Devanagari -> Latin), keeping longest keys first
+DEV_TOKEN_REPLACEMENTS: list[tuple[str, str]] = [
+    (dev, lat) for dev, lat in DEV_LATIN_TOKEN_TABLE
+]
+# Reverse lookup (Latin -> canonical first Devanagari token)
+LATIN_TO_DEV_TOKENS: dict[str, str] = {}
+for _dev, _lat in DEV_LATIN_TOKEN_TABLE:
+    _key = _lat.strip().upper()
+    if _key and " " not in _key and _key not in LATIN_TO_DEV_TOKENS:
+        LATIN_TO_DEV_TOKENS[_key] = _dev
+
+
+def devanagari_to_latin(text: str) -> str:
+    """Convert Devanagari plate digits and tokens to Latin using the shared lookup table."""
+    if not text:
+        return ""
+    out = str(text).translate(DEV_DIGIT_MAP)
+    for dev, lat in DEV_TOKEN_REPLACEMENTS:
+        if dev in out:
+            out = out.replace(dev, f" {lat} ")
+    return " ".join(out.split())
+
+
+def latin_to_devanagari(plate_text: str) -> str:
+    """Convert a Latin Nepali plate string into Devanagari using the shared lookup table."""
+    if not plate_text:
+        return ""
+    tokens = re.findall(r"[A-Za-z]+|[0-9]+", str(plate_text).upper())
+    out_parts: list[str] = []
+    for tok in tokens:
+        if tok.isdigit():
+            out_parts.append(tok.translate(ASCII_TO_DEV_DIGITS))
+        else:
+            out_parts.append(LATIN_TO_DEV_TOKENS.get(tok, tok))
+    return " ".join(out_parts)
 
 _KNOWN_PREFIXES = (
     "SUDURPASCHIM",
@@ -217,12 +267,8 @@ def normalise_plate(raw: str) -> str:
     if not raw:
         return ""
     text = str(raw).strip()
-    # 1. Devanagari digits -> ASCII digits
-    text = text.translate(DEV_DIGIT_MAP)
-    # 2. Devanagari tokens -> Latin equivalents
-    for dev, lat in DEV_TOKEN_REPLACEMENTS:
-        if dev in text:
-            text = text.replace(dev, f" {lat} ")
+    # 1 & 2. Convert Devanagari digits + plate words/letters using the single shared lookup table
+    text = devanagari_to_latin(text)
     # 3. Uppercase and normalize separators to spaces
     text = text.upper().replace("-", " ").replace("_", " ").replace(".", " ").replace("/", " ")
     text = _NON_ALNUM_RE.sub(" ", text)
