@@ -26,9 +26,14 @@ UPLOADS_DIR = PROJECT_ROOT / "uploads"
 
 from backend.services.nepal import normalise_plate
 from detection.debug_utils import DebugStageWriter
-from detection.plate_locator import PlateLocation, locate_plate, locate_plate_manual
+from detection.plate_locator import (
+    PlateLocation,
+    locate_plate,
+    locate_plate_locked,
+    locate_plate_manual,
+)
 from detection.plate_ocr_engine import OCRCandidate, get_ocr_reader, get_ocr_status, run_ocr_on_variants
-from detection.plate_preprocess import preprocess_plate_variants
+from detection.plate_preprocess import is_two_line_crop, preprocess_plate_variants
 
 
 def detect_script(raw: str) -> str:
@@ -117,7 +122,8 @@ def read_plate_from_location(
         debug_writer.save_variants(debug_label, variants)
 
     try:
-        ocr_candidates = run_ocr_on_variants(variants, reader=reader)
+        two_line = is_two_line_crop(location.crop)
+        ocr_candidates = run_ocr_on_variants(variants, reader=reader, is_two_line=two_line)
     except Exception as exc:
         print(f"[OCR] Failed during OCR pass ({exc}); continuing with manual fallback.")
         ocr_candidates = []
@@ -176,18 +182,36 @@ def read_plate_pipeline(
     debug_label: str = "veh",
     reader=None,
     model_path: Path | None = None,
+    locked_rel_box: tuple[float, float, float, float] | None = None,
+    use_onnx_detector: bool = True,
+    use_text_region: bool = True,
 ) -> PlateReadResult:
-    """Run Stages 2 -> 3 -> 4 for a detected vehicle bounding box."""
-    if debug_writer is not None and debug_writer.enabled:
-        h, w = frame.shape[:2]
-        x1, y1, x2, y2 = [int(v) for v in vehicle_bbox]
-        veh_crop = frame[max(0, y1) : min(h, y2), max(0, x1) : min(w, x2)]
-        debug_writer.save_image(debug_label, "vehicle_crop", veh_crop)
+    """Run Stages 2 -> 3 -> 4 for a detected vehicle bounding box (never raises)."""
+    try:
+        if debug_writer is not None and debug_writer.enabled:
+            h, w = frame.shape[:2]
+            x1, y1, x2, y2 = [int(v) for v in vehicle_bbox]
+            veh_crop = frame[max(0, y1) : min(h, y2), max(0, x1) : min(w, x2)]
+            debug_writer.save_image(debug_label, "vehicle_crop", veh_crop)
 
-    loc = locate_plate(frame, vehicle_bbox, model_path=model_path)
-    if loc is None:
+        loc = None
+        if locked_rel_box is not None:
+            loc = locate_plate_locked(frame, vehicle_bbox, locked_rel_box)
+        if loc is None:
+            loc = locate_plate(
+                frame,
+                vehicle_bbox,
+                model_path=model_path,
+                reader=reader,
+                use_onnx_detector=use_onnx_detector,
+                use_text_region=use_text_region,
+            )
+        if loc is None:
+            return PlateReadResult(locator_method="contour", ocr_method="manual_needed")
+        return read_plate_from_location(loc, debug_writer=debug_writer, debug_label=debug_label, reader=reader)
+    except Exception as exc:
+        print(f"[PLATE] Pipeline step skipped ({exc}); continuing.")
         return PlateReadResult(locator_method="contour", ocr_method="manual_needed")
-    return read_plate_from_location(loc, debug_writer=debug_writer, debug_label=debug_label, reader=reader)
 
 
 def read_manual_plate_box(

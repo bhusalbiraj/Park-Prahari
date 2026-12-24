@@ -125,6 +125,8 @@ def analyze_video_pipeline(
     conf: float = 0.30,
     debug: bool | None = None,
     max_plate_reads_per_track: int = 8,
+    locked_track_id: str | None = None,
+    locked_rel_box: tuple[float, float, float, float] | None = None,
 ) -> dict:
     """Run staged detection, multi-zone tracking, OCR voting, and preview rendering."""
     zones = zone if isinstance(zone, list) else [zone]
@@ -215,11 +217,17 @@ def analyze_video_pipeline(
 
                         if plate_reads_done.get(d.track_id, 0) < max_plate_reads_per_track:
                             plate_reads_done[d.track_id] = plate_reads_done.get(d.track_id, 0) + 1
+                            use_lock = (
+                                locked_rel_box
+                                if (locked_rel_box is not None and (locked_track_id is None or str(d.track_id) == str(locked_track_id)))
+                                else None
+                            )
                             res = read_plate_pipeline(
                                 frame,
                                 d.bbox,
                                 debug_writer=debug_writer,
                                 debug_label=f"t{d.track_id}_f{frame_idx}",
+                                locked_rel_box=use_lock,
                             )
                             if res.ocr_method == "ocr" and res.normalized_plate:
                                 voter.add_reading(
@@ -349,11 +357,17 @@ def analyze_video_pipeline(
         # Try sharpest saved frames for this vehicle if we didn't get readings yet
         if offender_det.track_id not in best_plate_result:
             for _s, _t, sd, sf in track_samples.get(offender_det.track_id, [(0.0, offender_time, offender_det, offender_frame)]):
+                use_lock = (
+                    locked_rel_box
+                    if (locked_rel_box is not None and (locked_track_id is None or str(sd.track_id) == str(locked_track_id)))
+                    else None
+                )
                 res = read_plate_pipeline(
                     sf,
                     sd.bbox,
                     debug_writer=debug_writer,
                     debug_label=f"sharp_t{sd.track_id}",
+                    locked_rel_box=use_lock,
                 )
                 if res.ocr_method == "ocr" and res.normalized_plate:
                     voter.add_reading(sd.track_id, res.raw_text, res.confidence, method=res.locator_method)
@@ -363,11 +377,17 @@ def analyze_video_pipeline(
 
         plate_res = best_plate_result.get(offender_det.track_id)
         if plate_res is None:
+            use_lock = (
+                locked_rel_box
+                if (locked_rel_box is not None and (locked_track_id is None or str(offender_det.track_id) == str(locked_track_id)))
+                else None
+            )
             plate_res = read_plate_pipeline(
                 offender_frame,
                 offender_det.bbox,
                 debug_writer=debug_writer,
                 debug_label=f"offender_t{offender_det.track_id}",
+                locked_rel_box=use_lock,
             )
 
         if plate_res.plate_crop is not None and plate_res.plate_crop.size > 0:
@@ -427,8 +447,12 @@ def analyze_video_pipeline(
         "offender_raw_frame_file": raw_frame_name,
         "vehicle_in_zone": best_zone_hit is not None,
         "offender_found": offender_found,
+        "offender_track_id": offender_det.track_id if offender_det else None,
         "offender_vehicle_type": offender_det.display_name if offender_det else None,
         "offender_vehicle_bbox": list(offender_det.bbox) if offender_det else None,
+        "offender_frame_width": int(offender_frame.shape[1]) if offender_frame is not None else 0,
+        "offender_frame_height": int(offender_frame.shape[0]) if offender_frame is not None else 0,
+        "locked_plate_used": locked_rel_box is not None,
         "offender_dwell_sec": offender_dwell,
         "offender_time_sec": offender_time,
         "zone_note": zone_note,

@@ -19,6 +19,8 @@ from backend.services.notifications import build_warning_parts, send_telegram_me
 from backend.services.parking import find_nearest_free_spots, get_repeat_offender_count
 from backend.services.plate_match import match_plate_in_db
 from detection.debug_utils import DebugStageWriter
+from detection.model_preloader import get_models_status
+from detection.plate_locator import relative_box_from_vehicle
 from detection.plate_ocr import read_manual_plate_box
 from detection.video_pipeline import analyze_video_pipeline, inspect_video
 from detection.zones import Zone, load_zones
@@ -87,6 +89,12 @@ def _find_job_video(job_id: str) -> Path:
     return matches[0]
 
 
+@router.get("/models-status")
+def video_models_status():
+    """Return preload/readiness status for YOLO, ONNX plate detector, and EasyOCR."""
+    return get_models_status()
+
+
 @router.get("/samples")
 def list_sample_videos():
     """List sample videos placed in data/videos/ plus default polygons and saved zone presets."""
@@ -103,6 +111,7 @@ def list_sample_videos():
         },
         "default_zones": _default_zone_list(),
         "saved_presets": _read_saved_zone_presets().get("presets", []),
+        "models_status": get_models_status(),
         "default_fine_npr": get_default_fine_npr(),
         "fine_is_placeholder": True,
     }
@@ -275,6 +284,8 @@ class AnalyzeVideoRequest(BaseModel):
     sample_fps: float = Field(default=3.0, ge=1.0, le=5.0)
     min_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
     debug: bool = False
+    locked_track_id: str | None = None
+    locked_rel_box: list[float] | None = None
 
 
 @router.post("/analyze")
@@ -325,6 +336,11 @@ def analyze_video(body: AnalyzeVideoRequest):
             )
 
         try:
+            lock_tuple = (
+                tuple(float(v) for v in body.locked_rel_box[:4])
+                if body.locked_rel_box and len(body.locked_rel_box) == 4
+                else None
+            )
             result = analyze_video_pipeline(
                 video_path=video_path,
                 zone=active_zones,
@@ -333,6 +349,8 @@ def analyze_video(body: AnalyzeVideoRequest):
                 sample_fps=body.sample_fps,
                 min_seconds=body.min_seconds,
                 debug=body.debug,
+                locked_track_id=body.locked_track_id,
+                locked_rel_box=lock_tuple,
             )
         except Exception as exc:
             raise HTTPException(
@@ -406,12 +424,14 @@ class ManualPlateBoxRequest(BaseModel):
     job_id: str
     box: list[float] = Field(min_length=4, max_length=4)
     frame_file: str | None = None
+    vehicle_bbox: list[int] | None = None
+    track_id: str | None = None
     debug: bool = False
 
 
 @router.post("/manual-plate")
 def read_manual_plate(body: ManualPlateBoxRequest):
-    """Stage 2(c) manual fallback: crop user-drawn box from a video frame and run OCR + fuzzy match."""
+    """Stage 2(c) manual fallback: crop user-drawn box, run OCR + fuzzy match, return lock-plate coords."""
     safe_name = Path(body.frame_file).name if body.frame_file else f"{body.job_id}_offender_raw.jpg"
     frame_path = UPLOADS_DIR / safe_name
     if not frame_path.exists():
@@ -423,15 +443,28 @@ def read_manual_plate(body: ManualPlateBoxRequest):
     if frame is None:
         raise HTTPException(status_code=400, detail="Could not read frame image.")
 
+    fh, fw = frame.shape[:2]
     debug_writer = DebugStageWriter(session_name=f"{body.job_id}_manual", enabled=body.debug)
     x1, y1, x2, y2 = [max(0.0, min(1.0, float(v))) for v in body.box]
-    res = read_manual_plate_box(
-        frame,
-        (x1, y1, x2, y2),
-        normalized=True,
-        debug_writer=debug_writer,
-        debug_label="manual_box",
-    )
+    try:
+        res = read_manual_plate_box(
+            frame,
+            (x1, y1, x2, y2),
+            normalized=True,
+            debug_writer=debug_writer,
+            debug_label="manual_box",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not read the selected plate box ({exc}). Please try drawing it again or type the plate.",
+        )
+
+    locked_rel_box = None
+    if body.vehicle_bbox and len(body.vehicle_bbox) == 4:
+        vx1, vy1, vx2, vy2 = [int(v) for v in body.vehicle_bbox]
+        rel = relative_box_from_vehicle((x1, y1, x2, y2), (vx1, vy1, vx2, vy2), fw, fh)
+        locked_rel_box = [round(v, 4) for v in rel]
 
     crop_name = f"{body.job_id}_plate_manual_{uuid.uuid4().hex[:5]}.jpg"
     if res.plate_crop is not None and res.plate_crop.size > 0:
@@ -448,11 +481,14 @@ def read_manual_plate(body: ManualPlateBoxRequest):
             "raw_ocr_text": res.raw_text,
             "normalized_plate": res.normalized_plate,
             "confidence": round(res.confidence, 4),
+            "script": res.script,
             "locator_method": "manual",
             "ocr_method": res.ocr_method,
             "best_variant": res.best_variant,
             "candidates": res.candidates[:8],
             "fuzzy_match": fuzzy,
+            "track_id": body.track_id,
+            "locked_rel_box": locked_rel_box,
         }
     finally:
         conn.close()
