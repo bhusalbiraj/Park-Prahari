@@ -244,6 +244,50 @@ def _is_digit_expected_token(tok: str, idx: int, tokens: list[str]) -> bool:
     return False
 
 
+def _apply_grammar_slot_fixes(tokens: list[str]) -> list[str]:
+    """Apply Nepali plate grammar fixes position-by-position.
+
+    Supported grammars:
+      - Zone plate (4 tokens):     <zone> <lot_num> <class> <4_digit_serial>
+        e.g. '8A 1 P4 12O4' -> ['BA', '1', 'PA', '1204']
+      - Province plate (5 tokens): <prov> <p_num> <lot_num> <class> <4_digit_serial>
+        e.g. 'BAGMATI O2 O18 P4 334I' -> ['BAGMATI', '02', '018', 'PA', '3341']
+    """
+    if len(tokens) == 4:
+        t0 = _fix_letter_segment(tokens[0])
+        t2 = _fix_letter_segment(tokens[2])
+        if t0 in _KNOWN_PREFIXES or t2 in _KNOWN_CATEGORIES:
+            return [t0, _fix_digit_segment(tokens[1]), t2, _fix_digit_segment(tokens[3])]
+    elif len(tokens) == 5:
+        t0 = _fix_letter_segment(tokens[0])
+        t3 = _fix_letter_segment(tokens[3])
+        if t0 in _KNOWN_PREFIXES or t3 in _KNOWN_CATEGORIES:
+            if tokens[1] in ("PR", "PRADESH"):
+                return [t0, tokens[1], _fix_digit_segment(tokens[2]), t3, _fix_digit_segment(tokens[4])]
+            return [
+                t0,
+                _fix_digit_segment(tokens[1]),
+                _fix_digit_segment(tokens[2]),
+                t3,
+                _fix_digit_segment(tokens[4]),
+            ]
+    elif len(tokens) == 6:
+        # e.g. 'BA PR 01 025 PA 1234'
+        t0 = _fix_letter_segment(tokens[0])
+        t1 = _fix_letter_segment(tokens[1])
+        t4 = _fix_letter_segment(tokens[4])
+        if (t0 in _KNOWN_PREFIXES and t1 in ("PR", "PRADESH")) or t4 in _KNOWN_CATEGORIES:
+            return [
+                t0,
+                t1,
+                _fix_digit_segment(tokens[2]),
+                _fix_digit_segment(tokens[3]),
+                t4,
+                _fix_digit_segment(tokens[5]),
+            ]
+    return tokens
+
+
 def normalise_plate(raw: str) -> str:
     """Normalise Nepali Latin, Devanagari, or mixed vehicle plates into one canonical key.
 
@@ -277,13 +321,8 @@ def normalise_plate(raw: str) -> str:
     if not tokens:
         return ""
 
-    # Fix letter-slot OCR mistakes for classic 4-token plates (e.g. '8A I P4 123O' -> 'BA I PA 123O')
-    if len(tokens) == 4:
-        t0_let = _fix_letter_segment(tokens[0])
-        t2_let = _fix_letter_segment(tokens[2])
-        if t0_let in _KNOWN_PREFIXES or t2_let in _KNOWN_CATEGORIES:
-            tokens[0] = t0_let
-            tokens[2] = t2_let
+    # Apply position-aware Nepali plate grammar fixes for 4/5/6-token plates
+    tokens = _apply_grammar_slot_fixes(tokens)
 
     # Handle single compact token without spaces (e.g. 'BA1PA12O4' or 'BA01PAI234')
     if len(tokens) == 1:
