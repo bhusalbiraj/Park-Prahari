@@ -2,6 +2,8 @@
 
 Runs OCR on every preprocessed crop variant and returns all candidates with
 their raw text, confidence, variant name, and language pass.
+Handles two-line Nepali bike/scooter plates by splitting squarish crops into
+top and bottom halves, reading both, and joining them before normalising.
 For the English pass, allowed characters are restricted to A-Z and 0-9 (plus space).
 """
 
@@ -9,8 +11,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
-import sys
 from pathlib import Path
+import sys
+import threading
 
 import numpy as np
 
@@ -18,11 +21,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from detection.plate_preprocess import is_two_line_crop, split_two_line_plate
+
 EN_ALLOWLIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
 
+_LOCK = threading.Lock()
 _READER = None
 _READER_LANGS: list[str] = []
 _READER_ERROR: str | None = None
+_LOADING = False
 
 
 @dataclass
@@ -30,12 +37,12 @@ class OCRCandidate:
     raw_text: str
     confidence: float
     variant: str
-    lang_pass: str  # 'en' | 'en+ne'
+    lang_pass: str  # 'en' | 'en+ne' | 'en_2line' | 'en+ne_2line'
 
 
 def get_ocr_reader(languages: list[str] | None = None):
-    """Lazily initialize EasyOCR with ['en', 'ne']. Returns None if unavailable."""
-    global _READER, _READER_LANGS, _READER_ERROR
+    """Lazily initialize EasyOCR with ['en', 'ne'] (thread-safe). Returns None if unavailable."""
+    global _READER, _READER_LANGS, _READER_ERROR, _LOADING
     if os.getenv("DISABLE_OCR", "0") == "1":
         _READER_ERROR = "OCR disabled via DISABLE_OCR=1"
         return None
@@ -44,63 +51,125 @@ def get_ocr_reader(languages: list[str] | None = None):
     if _READER_ERROR is not None:
         return None
 
-    target_langs = languages or ["en", "ne"]
-    try:
-        import easyocr
-    except ImportError:
-        _READER_ERROR = (
-            "easyocr is not installed. Run: pip install --no-deps easyocr && "
-            "pip install shapely pyclipper python-bidi scikit-image ninja"
-        )
-        print(f"[OCR] {_READER_ERROR}")
-        return None
-
-    try:
-        _READER = easyocr.Reader(target_langs, gpu=False, verbose=False)
-        _READER_LANGS = list(target_langs)
-        return _READER
-    except Exception as exc:
-        print(f"[OCR] Could not load EasyOCR with {target_langs} ({exc}). Trying ['en'] only.")
-        try:
-            _READER = easyocr.Reader(["en"], gpu=False, verbose=False)
-            _READER_LANGS = ["en"]
+    with _LOCK:
+        if _READER is not None:
             return _READER
-        except Exception as exc2:
-            _READER_ERROR = f"EasyOCR failed to initialize ({exc2}). Use manual plate entry."
-            print(f"[OCR] {_READER_ERROR}")
+        if _READER_ERROR is not None:
             return None
+        _LOADING = True
+        target_langs = languages or ["en", "ne"]
+        try:
+            import easyocr
+        except ImportError:
+            _READER_ERROR = (
+                "easyocr is not installed. Run: pip install --no-deps easyocr && "
+                "pip install shapely pyclipper python-bidi scikit-image ninja"
+            )
+            print(f"[OCR] {_READER_ERROR}")
+            _LOADING = False
+            return None
+
+        try:
+            _READER = easyocr.Reader(target_langs, gpu=False, verbose=False)
+            _READER_LANGS = list(target_langs)
+            _READER_ERROR = None
+            return _READER
+        except Exception as exc:
+            print(f"[OCR] Could not load EasyOCR with {target_langs} ({exc}). Trying ['en'] only.")
+            try:
+                _READER = easyocr.Reader(["en"], gpu=False, verbose=False)
+                _READER_LANGS = ["en"]
+                _READER_ERROR = None
+                return _READER
+            except Exception as exc2:
+                _READER_ERROR = f"EasyOCR failed to initialize ({exc2}). Use manual plate entry."
+                print(f"[OCR] {_READER_ERROR}")
+                return None
+        finally:
+            _LOADING = False
+
+
+def preload_ocr_reader() -> bool:
+    """Eagerly load EasyOCR at server startup so the first video scan never stalls."""
+    return get_ocr_reader(["en", "ne"]) is not None
 
 
 def get_ocr_status() -> dict:
     """Expose whether OCR is installed/ready without forcing model download."""
     if os.getenv("DISABLE_OCR", "0") == "1":
-        return {"available": False, "languages": [], "reason": "DISABLED via DISABLE_OCR=1"}
+        return {"available": False, "loaded": False, "loading": False, "languages": [], "reason": "DISABLED via DISABLE_OCR=1"}
     try:
         import easyocr  # noqa: F401
         return {
             "available": True,
-            "languages": _READER_LANGS or ["en", "ne"],
             "loaded": _READER is not None,
+            "loading": _LOADING,
+            "languages": _READER_LANGS or ["en", "ne"],
+            "error": _READER_ERROR,
         }
     except ImportError:
         return {
             "available": False,
+            "loaded": False,
+            "loading": False,
             "languages": [],
             "reason": "easyocr is not installed (manual edit and contour fallback remain active)",
         }
+
+
+def _read_two_line(
+    active_reader,
+    img: np.ndarray,
+    variant_name: str,
+    allowlist: str | None,
+    lang_pass: str,
+    min_conf: float,
+    out: list[OCRCandidate],
+) -> None:
+    """Split a squarish two-line plate into top & bottom halves, read both, and join them."""
+    top, bottom = split_two_line_plate(img)
+    kwargs = {"detail": 1, "paragraph": False}
+    if allowlist:
+        kwargs["allowlist"] = allowlist
+
+    top_items = active_reader.readtext(top, **kwargs)
+    bot_items = active_reader.readtext(bottom, **kwargs)
+
+    def _join_row(items: list) -> tuple[str, list[float]]:
+        parts: list[tuple[float, str, float]] = []
+        for it in items or []:
+            text, conf, cx, _cy = _unpack_result(it)
+            clean = text.strip()
+            if clean:
+                parts.append((cx, clean, conf))
+        parts.sort(key=lambda p: p[0])
+        return " ".join(p[1] for p in parts).strip(), [p[2] for p in parts]
+
+    top_txt, top_confs = _join_row(top_items)
+    bot_txt, bot_confs = _join_row(bot_items)
+    if not top_txt or not bot_txt:
+        return
+
+    all_confs = top_confs + bot_confs
+    mean_conf = sum(all_confs) / max(1, len(all_confs))
+    if mean_conf >= min_conf:
+        out.append(
+            OCRCandidate(
+                raw_text=f"{top_txt} {bot_txt}".strip(),
+                confidence=round(float(mean_conf), 4),
+                variant=variant_name,
+                lang_pass=lang_pass,
+            )
+        )
 
 
 def run_ocr_on_variants(
     variants: dict[str, np.ndarray],
     reader=None,
     min_conf: float = 0.12,
+    is_two_line: bool | None = None,
 ) -> list[OCRCandidate]:
-    """Run EasyOCR across all preprocessed variants and return every candidate.
-
-    Runs:
-      - English restricted pass (`allowlist='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 '`)
-      - Bilingual pass (`['en', 'ne']`, unrestricted so Devanagari script is kept)
-    """
+    """Run EasyOCR across all preprocessed variants and return every candidate."""
     active_reader = reader if reader is not None else get_ocr_reader(["en", "ne"])
     if active_reader is None or not variants:
         return []
@@ -111,6 +180,8 @@ def run_ocr_on_variants(
     for variant_name, img in variants.items():
         if img is None or getattr(img, "size", 0) == 0:
             continue
+
+        two_line = is_two_line_crop(img) if is_two_line is None else bool(is_two_line)
 
         # Pass 1: English allowlist (A-Z, 0-9, space)
         try:
@@ -124,7 +195,13 @@ def run_ocr_on_variants(
         except Exception as exc:
             print(f"[OCR] English pass failed on {variant_name}: {exc}")
 
-        # Pass 2: Unrestricted EN+NE pass so Devanagari characters (बा, प, च, digits) come through
+        if two_line:
+            try:
+                _read_two_line(active_reader, img, variant_name, EN_ALLOWLIST, "en_2line", min_conf, candidates)
+            except Exception as exc:
+                print(f"[OCR] 2-line English pass failed on {variant_name}: {exc}")
+
+        # Pass 2: Unrestricted EN+NE pass so Devanagari characters come through
         if supports_ne:
             try:
                 ne_results = active_reader.readtext(
@@ -135,6 +212,12 @@ def run_ocr_on_variants(
                 _collect_line_and_combined(ne_results, variant_name, "en+ne", min_conf, candidates)
             except Exception as exc:
                 print(f"[OCR] EN+NE pass failed on {variant_name}: {exc}")
+
+            if two_line:
+                try:
+                    _read_two_line(active_reader, img, variant_name, None, "en+ne_2line", min_conf, candidates)
+                except Exception as exc:
+                    print(f"[OCR] 2-line EN+NE pass failed on {variant_name}: {exc}")
 
     candidates.sort(key=lambda c: c.confidence, reverse=True)
     return candidates
@@ -166,8 +249,7 @@ def _collect_line_and_combined(
             )
 
     if len(parsed) >= 2:
-        # Sort top-to-bottom (row buckets) then left-to-right to handle 2-line bike/scooter plates
-        avg_h = 24.0
+        avg_h = 28.0
         parsed.sort(key=lambda p: (round(p[0] / avg_h), p[1]))
         joined = " ".join(p[2] for p in parsed).strip()
         mean_conf = sum(p[3] for p in parsed) / len(parsed)

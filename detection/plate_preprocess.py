@@ -98,6 +98,26 @@ def apply_clahe(gray: np.ndarray, clip_limit: float = 2.5, tile_grid: tuple[int,
     return clahe.apply(gray)
 
 
+def is_two_line_crop(image: np.ndarray, max_aspect: float = 2.35) -> bool:
+    """Return True when a plate crop is squarish enough to likely hold two lines (e.g. Nepali bikes)."""
+    if image is None or getattr(image, "size", 0) == 0:
+        return False
+    h, w = image.shape[:2]
+    if h < 20 or w < 20:
+        return False
+    return (w / float(h)) <= max_aspect
+
+
+def split_two_line_plate(image: np.ndarray, overlap_ratio: float = 0.10) -> tuple[np.ndarray, np.ndarray]:
+    """Split a squarish two-line plate into top and bottom halves with slight vertical overlap."""
+    h, w = image.shape[:2]
+    mid = h // 2
+    ov = max(2, int(round(h * overlap_ratio)))
+    top = image[: min(h, mid + ov), :].copy()
+    bottom = image[max(0, mid - ov) :, :].copy()
+    return top, bottom
+
+
 def preprocess_plate_variants(crop: np.ndarray, min_width: int = 300) -> tuple[dict[str, np.ndarray], float]:
     """Return `(variants_dict, deskew_angle_deg)` for a raw BGR/gray plate crop.
 
