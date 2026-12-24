@@ -1,137 +1,134 @@
 # Park Prahari
 
-> **Prototype - mock data.** All vehicle records, owners, phone numbers, parking counts, and violation logs in this repository are completely fake. Real vehicle owner lookup in Nepal would require official government/DoTM permission, proper legal authorization, and privacy safeguards.
+> **Prototype - mock data.** All vehicle records, owners, phone numbers, parking spots/counts, NPR fine rates, and violation logs in this repository are completely fake. Real vehicle owner lookup in Nepal would require official government/DoTM permission, proper legal authorization, and privacy safeguards.
 
 **Tagline:** *Warn first, fine only when it's fair.*
 
-Park Prahari is a student hackathon prototype for the **E-Governance** category (Nepal). It detects illegal parking and footpath obstruction in Kathmandu, sends a bilingual (**Nepali + English**) warning pointing drivers to the nearest **free** legal parking spot, auto-cancels if they leave in time, and only escalates to the officer dashboard with photo proof when the vehicle stays.
+Park Prahari is a student hackathon prototype for the **E-Governance** category (Nepal). It detects illegal parking and footpath obstruction in Kathmandu, sends a polite bilingual (**Nepali + English**) warning pointing drivers to the nearest **5 free** legal parking spots, auto-cancels if they leave in time, and only escalates to the officer dashboard with photo proof when the vehicle stays.
 
 ## Three Goals
 
 1. **Enforce Fairly** — warn drivers first with a configurable countdown (default 10s), auto-cancel if they move, and require human officer review (Approve / Reject).
-2. **Guide Smartly** — calculate the nearest **free** legal parking lot in Kathmandu by distance (Haversine) instead of sending drivers to a full lot.
-3. **Plan with Data** — feed approved violations into a live Leaflet hotspot heatmap and a 7-day municipality planning report.
+2. **Guide Smartly** — help drivers find parking before they even leave (*"Where do you want to go?"*) and include the nearest **5 free** demo parking places by distance (Haversine) in every warning.
+3. **Plan with Data** — feed approved violations into a live OpenStreetMap + Leaflet hotspot heatmap and a 7-day municipality planning report.
 
 ## Features Built
 
-- No-parking zones with warn-first countdown (default `10s`, configurable)
-- **Footpath Blocked** zone type for vehicles blocking pedestrian walkways
-- Repeat offender count shown live on every violation card
-- Bilingual **Nepali + English** warning text (sent via Telegram Bot API for demo; labelled **"SMS-ready"** in the UI, with SMS preview saved on every violation)
-- Legal parking finder with Kathmandu coordinates and a **Flip Free / Full** demo button
-- Officer dashboard (`/officer.html`) with photo proof, Approve/Reject, filters, and 5-second auto-refresh
-- Hotspot heatmap (`/heatmap.html`) using Leaflet.js + `leaflet.heat`
-- Weekly municipality report (`/report.html`) with print/PDF export
-- Clean Kathmandu-inspired landing page (`/index.html`)
-- **Demo Mode**: play any recorded video file, click **Simulate Detection** in the dashboard, or run `--simulate` from the CLI with zero video required
+- **"Where do you want to go?"** parking finder on the home page (`/index.html`) — English & Nepali, autocomplete over 62 built-in Kathmandu landmarks (zero paid geocoding), "Use my location" button, click-on-map picker, 5 nearest parking cards with walking time estimates, connecting lines on the map, and a friendly fallback message if nearby spots are full.
+- **35 demo Kathmandu parking places** (`/parking.html`) across 25 areas (Thamel, New Road, Durbar Marg, Ason, Indra Chowk, Putalisadak, Kamaladi, Baneshwor, Maitighar, Teku, Kalimati, Kalanki, Koteshwor, Balkhu, Lagankhel, Patan, Jawalakhel, Baluwatar, Lazimpat, Chabahil, Boudha, Maharajgunj, Bagbazar, Tripureshwor, Sundhara) with green/red markers, OSM **Directions** links, search, area filter, and **Free only** toggle.
+- **Free OpenStreetMap maps (no API key)** — Leaflet JS/CSS, `leaflet.heat`, marker icons, and `qrcode.min.js` saved locally in `frontend/vendor/` so the app loads quickly even on slow internet, with friendly fallback messages if background tiles fail to load.
+- **English & Devanagari number plates** — single `normalise_plate()` function handling Latin (`Ba 1 Pa 1234`, `BA-01-PA-1234`), Devanagari (`बा १ प १२३४`), mixed forms, and positional OCR fixes (`O/0`, `I/1`, `S/5`, `B/8`). EasyOCR configured for `['en', 'ne']` with crop preprocessing (grayscale, upscale, contrast). Clear bilingual not-found message with **Edit plate and retry** instead of creating fake violations.
+- **Working Telegram Bot + Link Telegram page (`/telegram.html`)** — deep links (`t.me/<bot>?start=<PLATE>`) and local QR codes for each demo owner, `/api/telegram/status`, **Send test message**, and automatic **SMS preview** fallback if unconfigured or offline.
+- **Check a Video (`/check-video.html`)** — upload/select a video and watch the 7-step YOLO + zone + OCR + lookup + warning + nearest-5 parking pipeline.
+- **Officer dashboard (`/officer.html`)** — live OSM mini-map, photo proof, Approve/Reject, repeat offender count, nearest 5 free spots, flip Free/Full demo buttons, Simulate Detection, and 5s auto-refresh.
+- **Hotspot heatmap (`/heatmap.html`)** — Leaflet.js + `leaflet.heat` with OSM tiles, zone hotspot pins, and green/red parking pins.
+- **Weekly municipality report (`/report.html`)** — 7-day summary with AD/BS dates and Print/PDF export.
+- **Bilingual EN / नेपाली toggle** across the UI and warnings.
 
 ## Tech Stack
 
-- **Detection:** Python, Ultralytics YOLO (pretrained `yolov8n.pt`, no custom training), OpenCV, EasyOCR (with manual plate fallback)
+- **Detection:** Python, Ultralytics YOLO (pretrained `yolov8n.pt`, no custom training), OpenCV, EasyOCR (`['en', 'ne']` with manual fallback)
 - **Backend:** FastAPI + SQLite
-- **Frontend:** Plain HTML, CSS, JS (no build step), Leaflet.js + `leaflet.heat`, served directly by FastAPI
-- **Notifications:** Telegram Bot API (token in `.env` only) + stored SMS preview fallback
+- **Frontend:** Plain HTML, CSS, JS (no build step), local Leaflet.js + `leaflet.heat` + `qrcode.min.js` in `frontend/vendor/`, served directly by FastAPI
+- **Maps:** OpenStreetMap tiles (`tile.openstreetmap.org`, no API key, no billing)
+- **Notifications:** Plain-HTTP Telegram Bot API polling worker (token in `.env` only) + stored SMS preview fallback
 
 ## Quick Setup
 
-1. **Install dependencies** (already preinstalled in most dev setups except `fastapi`, `python-multipart`, `httpx`):
+1. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
    ```
-   > **Note about EasyOCR:** On macOS, `pip install easyocr` may pull in `opencv-python-headless`, which can conflict with `opencv-python` GUI windows (`cv2.imshow`). If you already have `opencv-python`, install EasyOCR with:
+   > **Note about EasyOCR:** On some setups `pip install easyocr` pulls in `opencv-python-headless`, which can conflict with `opencv-python` GUI windows (`cv2.imshow`). If needed:
    > ```bash
    > pip install --no-deps easyocr && pip install shapely pyclipper python-bidi scikit-image ninja
    > ```
-   > Or skip EasyOCR for now and set `DISABLE_OCR=1` in `.env` (or pass `--manual-plate` / use fallback plates).
+   > Or set `DISABLE_OCR=1` in `.env` to use manual plate entry immediately.
 
 2. **Configure environment (optional for Telegram live alerts):**
    ```bash
    cp .env.example .env
    ```
-   Edit `.env` to add your `TELEGRAM_BOT_TOKEN` (never commit `.env`).
+   Edit `.env` to add `TELEGRAM_BOT_TOKEN` (never commit `.env`).
 
-3. **Seed mock data (10 owners, 5 Kathmandu parking spots, 5 zones, sample history):**
+3. **Seed mock data (10 owners, 35 Kathmandu parking spots, 6 zones, sample history):**
    ```bash
-   python3 data/seed.py --reset
+   python data/seed.py --reset
    ```
 
-4. **Start the server (serves both API and frontend):**
+4. **Run plate normalisation tests:**
+   ```bash
+   python -m unittest tests/test_plates.py -v
+   ```
+
+5. **Start the server (serves both API and frontend — do NOT open HTML files directly):**
    ```bash
    uvicorn backend.main:app --reload
    ```
    Open:
-   - Landing page: `http://127.0.0.1:8000/`
+   - Home & destination finder: `http://127.0.0.1:8000/`
+   - Parking list & map: `http://127.0.0.1:8000/parking.html`
+   - Check a Video: `http://127.0.0.1:8000/check-video.html`
    - Officer dashboard: `http://127.0.0.1:8000/officer.html`
    - Hotspot heatmap: `http://127.0.0.1:8000/heatmap.html`
    - Weekly report: `http://127.0.0.1:8000/report.html`
+   - Link Telegram (QR codes): `http://127.0.0.1:8000/telegram.html`
    - API docs (Swagger): `http://127.0.0.1:8000/docs`
 
-## Setting Up Telegram Bot Demo (Optional)
+## How to set up Telegram
 
-1. Open Telegram and message **@BotFather** -> send `/newbot` -> copy the token.
-2. Paste it into `.env` as `TELEGRAM_BOT_TOKEN=your_token_here`.
-3. Every owner who wants live messages must open your bot in Telegram and press **Start** first.
-4. Visit `http://127.0.0.1:8000/api/owners/telegram/recent-chats` to see their `chat_id`.
-5. Link that `chat_id` to a mock owner:
-   ```bash
-   curl -X PATCH http://127.0.0.1:8000/api/owners/1/telegram \
-     -H "Content-Type: application/json" \
-     -d '{"telegram_chat_id": "123456789"}'
-   ```
-6. Optional: set `OFFICER_TELEGRAM_CHAT_ID` in `.env` if you want to copy demo alerts to a second chat.
+1. Open Telegram, search **@BotFather**, send `/newbot`, choose a name and a username ending in `bot`.
+2. Copy the token BotFather gives you.
+3. Copy `.env.example` to `.env` and paste `TELEGRAM_BOT_TOKEN=...`.
+4. Restart the server (`uvicorn backend.main:app --reload`).
+5. Open the **Link Telegram** page (`http://127.0.0.1:8000/telegram.html`) and press **Start** on the bot from the phone that should receive the demo message (via the bot link or QR code). You can also just send `/start` and reply with a plate like `Ba 1 Pa 2345` or `बा १ प २३४५`.
+6. Click **Send test message**.
 
-If no token is set, the app keeps working cleanly and saves the full Nepali + English SMS preview on every violation.
+> **Good to know:** Your computer needs internet access to reach Telegram's servers, and a Telegram bot **cannot** message anyone who has not pressed **Start** first. If Telegram is not configured or fails for any reason, Park Prahari automatically falls back to the bilingual **SMS preview** card so your demo still works.
 
 ## Detection & Demo Video Mode
 
-- **Option A — No video at all (safest for stage demo):**
+- **Option A — No video at all (fastest for stage demo):**
   Click **Simulate Detection** on `/officer.html`, OR run:
   ```bash
   # Normal no-parking warning that stays & escalates
-  python3 detection/run_camera.py --simulate --plate "BA 01 PA 1001" --zone Z1
+  python detection/run_camera.py --simulate --plate "Ba 1 Pa 2345" --zone Z1
 
   # Vehicle leaves in time -> auto-cancels!
-  python3 detection/run_camera.py --simulate --plate "BA 01 PA 1002" --zone Z3 --leave-early
+  python detection/run_camera.py --simulate --plate "Ba 2 Pa 4480" --zone Z3 --leave-early
   ```
 
-- **Option B — Recorded video file:**
-  1. Place a sample street traffic clip at `data/videos/demo.mp4` (ignored by git).
-  2. (Optional) Redraw zone polygons on the first frame:
-     ```bash
-     python3 detection/zones.py --draw --video data/videos/demo.mp4 --code Z1 --type no_parking
-     ```
-  3. Run the detector (downloads `yolov8n.pt` automatically on first run if online):
-     ```bash
-     python3 detection/run_camera.py --source data/videos/demo.mp4 --loop
-     ```
-     If weights fail to download offline, place `yolov8n.pt` in the project root or point `YOLO_MODEL` in `.env` to a local `.pt` file.
+- **Option B — Check a Video page (`/check-video.html`):**
+  Upload any phone/street clip (or drop a sample clip at `data/videos/demo.mp4`, which is ignored by git) and step through the full 7-step UI.
 
-## 2–3 Minute Judge Demo Script
+## 3 Minute Judge Demo Script
 
-1. **Landing page (`/`)** — Introduce *"Park Prahari: Warn first, fine only when it's fair."* Call out the **Prototype - mock data** banner, Kathmandu's problem, and the three goals: **Enforce Fairly, Guide Smartly, Plan with Data**.
-2. **Officer Dashboard (`/officer.html`) — Fair Warn-First & Auto-Cancel**
-   - In **Demo Mode: Simulate Detection**, select `BA 01 PA 1002`, zone `Z3` (Footpath Mode), **uncheck** instant escalation, and click **Simulate Detection**.
-   - Switch to the **Warning Timer** tab, expand the **Nepali + English SMS preview** showing the nearest free lot (`Putalisadak Star Mall Lot ~126m`).
-   - Click **Vehicle Left (Cancel)** (or run `--leave-early` from CLI) to show the system does *not* fine drivers who move promptly.
-3. **No-Parking Instant Demo**
-   - Select `BA 02 CHA 2045`, zone `Z2`, keep instant checked, click **Simulate Detection** to show photo proof and the **repeat offender badge**.
-4. **Smart Parking Flip**
-   - In **Legal Parking Finder**, select `Z1` (New Road) — it recommends **P1 Dharahara Underground Parking (~257m)**.
-   - Click **Flip Full** on `P1`. Watch it immediately re-route to the next nearest **free** spot (skipping `P3` which is already full).
-5. **Approve -> Heatmap -> Weekly Report**
-   - Click **Approve Violation** on one pending card.
-   - Open **Heatmap (`/heatmap.html`)** to show Kathmandu's live density map and green/brick parking pins.
-   - Open **Weekly Report (`/report.html`)** to show zone rankings, repeat offenders, planning takeaways, and **Print / Save PDF**.
+1. **Home page (`/`) — "Where do you want to go?"**
+   - Introduce *Park Prahari: Warn first, fine only when it's fair.* Point out the **Demo prototype** badge.
+   - Switch between **EN** and **नेपाली** in the top bar.
+   - Type **Ason** or click **Civil Mall** in the destination box (or click anywhere on the map) to show the **5 nearest parking spots**, walking time estimates, connecting lines, and OSM **Directions** link.
+2. **Parking page (`/parking.html`)**
+   - Show all **35 demo parking spots** across 25 Kathmandu areas (green = free, red = full). Filter by area or toggle **Free only**.
+   - Click **Mark Full** on a free lot to show live updates.
+3. **Check a Video (`/check-video.html`)**
+   - Show the 7-step pipeline with Nepali (`बा १ प २३४५`) or English (`Ba 1 Pa 2345`) plates.
+   - Try an unknown plate like `Ba 99 Pa 9999` to show the clear bilingual not-found message (*"No vehicle found in the database for this number plate"* / *"यो नम्बर प्लेट डाटाबेसमा फेला परेन"*) with **Edit plate and retry** — no fake violation created!
+4. **Link Telegram (`/telegram.html`)**
+   - Show the live bot status, QR codes, and **Send test message** button (or the automatic **SMS preview** fallback if no token is set).
+5. **Officer Dashboard (`/officer.html`) -> Heatmap (`/heatmap.html`) -> Weekly Report (`/report.html`)**
+   - Click **Simulate Detection** (or review a pending item), expand the Nepali + English warning showing the **nearest 5 free parking spots** with distances, and click **Approve**.
+   - Open **Heatmap** to show OSM tiles + density + green/red parking pins, then **Weekly Report** with AD/BS dates and **Print / Save PDF**.
 
 ## Project Layout
 
 ```text
 Park-Prahari/
   README.md, PROGRESS.md, requirements.txt, .env.example, .gitignore
+  tests/       (test_plates.py)
   docs/        (ARCHITECTURE.md, API.md)
   backend/     (main.py, db.py, routes/, services/)
-  detection/   (detector.py, zones.py, plate_ocr.py, run_camera.py)
-  frontend/    (index.html, officer.html, heatmap.html, report.html, css/, js/)
+  detection/   (detector.py, zones.py, plate_ocr.py, video_pipeline.py, run_camera.py)
+  frontend/    (index.html, parking.html, check-video.html, officer.html, heatmap.html, report.html, telegram.html, css/, js/, vendor/, assets/)
   data/        (seed.py, zones_config.json, videos/.gitkeep)
   uploads/     (ignored violation snapshots)
 ```
