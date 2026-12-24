@@ -11,7 +11,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from backend.services.nepal import normalize_nepali_plate
+from backend.services.nepal import normalise_plate
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS owners (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     plate TEXT NOT NULL UNIQUE,
     plate_key TEXT NOT NULL UNIQUE,
+    plate_en TEXT NOT NULL DEFAULT '',
     plate_ne TEXT NOT NULL DEFAULT '',
     full_name TEXT NOT NULL,
     phone TEXT NOT NULL,
@@ -38,7 +39,9 @@ CREATE TABLE IF NOT EXISTS parking_spots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     code TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
+    area TEXT NOT NULL DEFAULT '',
     address TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'open lot',
     lat REAL NOT NULL,
     lng REAL NOT NULL,
     capacity INTEGER NOT NULL DEFAULT 20,
@@ -117,12 +120,27 @@ def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
     return conn
 
 
+def _migrate_columns(conn: sqlite3.Connection) -> None:
+    """Safely add newer columns to existing SQLite databases without losing data."""
+    owner_cols = {r[1] for r in conn.execute("PRAGMA table_info(owners)").fetchall()}
+    if "plate_en" not in owner_cols:
+        conn.execute("ALTER TABLE owners ADD COLUMN plate_en TEXT NOT NULL DEFAULT ''")
+        conn.execute("UPDATE owners SET plate_en = plate WHERE plate_en = ''")
+
+    spot_cols = {r[1] for r in conn.execute("PRAGMA table_info(parking_spots)").fetchall()}
+    if "area" not in spot_cols:
+        conn.execute("ALTER TABLE parking_spots ADD COLUMN area TEXT NOT NULL DEFAULT ''")
+    if "type" not in spot_cols:
+        conn.execute("ALTER TABLE parking_spots ADD COLUMN type TEXT NOT NULL DEFAULT 'open lot'")
+
+
 def init_db(db_path: Path | None = None) -> Path:
-    """Create all tables if they don't already exist."""
+    """Create all tables if they don't already exist and run lightweight migrations."""
     target = db_path or get_db_path()
     conn = get_connection(target)
     try:
         conn.executescript(SCHEMA_SQL)
+        _migrate_columns(conn)
         conn.commit()
     finally:
         conn.close()
@@ -131,4 +149,4 @@ def init_db(db_path: Path | None = None) -> Path:
 
 def normalize_plate(plate: str) -> str:
     """Normalize Latin embossed or Devanagari plates for reliable DB lookup."""
-    return normalize_nepali_plate(plate)
+    return normalise_plate(plate)
