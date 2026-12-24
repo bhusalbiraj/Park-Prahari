@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Redesign website with Nepal-inspired palette, Dhaka accent, logo placeholder, and updated pages
+Fix the map to use local Leaflet + free OpenStreetMap tiles (no API key)
 
 ## Checklist
 
@@ -60,8 +60,16 @@ Redesign website with Nepal-inspired palette, Dhaka accent, logo placeholder, an
 - [x] **Nepal context** — Devanagari/Latin plate normalization, bike/scooter icons, NPR placeholder fine, AD/BS dates, EN/नेपाली UI & warning toggle
 - [x] **Kathmandu parking & heatmap** — updated demo parking spots (Thamel, New Road, Durbar Marg, Putalisadak, New Baneshwor, Lagankhel, Sundhara) and heatmap zones (Ason, New Road, Thamel, Putalisadak, Baneshwor, Lagankhel)
 - [x] **Check a Video page** — upload/select video, 7-step animated pipeline, sampled YOLO frames, OCR crop + manual fallback, Telegram/SMS preview, optional polygon adjustment
-- [ ] **Nepal-inspired UI redesign + logo placeholder** — Himalayan blue, deep crimson, warm cream, gold accents, `frontend/assets/logo.png`
-- [ ] **Final README, tests, and push to `origin main`**
+- [x] **Nepal-inspired UI redesign + logo placeholder** — Himalayan blue, deep crimson, warm cream, gold accents, `frontend/assets/logo.png`
+- [x] **Round 2 check & cleanup** — verified app imports and database schema, restored accidental README typo
+
+### Round 3 tasks
+- [ ] Local Leaflet + free OpenStreetMap tiles (no API key) on heatmap, officer dashboard, and parking page
+- [ ] Upgraded English/Devanagari plate normaliser, EasyOCR `['en','ne']` + preprocessing, `tests/test_plates.py`, bilingual not-found message
+- [ ] Working Telegram bot (`/start` deep link + plate reply), Link Telegram QR page, `/api/telegram/status`, test message, SMS preview fallback
+- [ ] 35 demo Kathmandu parking places, custom green/red markers, OSM directions, parking search/filter page, nearest 5 free spots
+- [ ] "Where do you want to go?" destination search on home page with ~60 Kathmandu places, GPS, map click, 5 nearest spots + lines
+- [ ] Final README, demo script, tests, verification, and push to `origin main`
 
 ## Known issues
 - `easyocr` is not installed yet because `pip install easyocr` pulls in `opencv-python-headless` which can clash with your GUI `opencv-python`. Install with `pip install --no-deps easyocr && pip install shapely pyclipper python-bidi scikit-image ninja` if you want live OCR, or keep `DISABLE_OCR=1` / `--manual-plate`.
