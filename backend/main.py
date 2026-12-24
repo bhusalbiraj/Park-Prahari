@@ -16,6 +16,7 @@ from backend.db import PROJECT_ROOT, get_connection, init_db
 from backend.routes import owners, parking, reports, telegram, video, violations, zones
 from backend.services.telegram_bot import bot_worker
 from data.seed import seed_database
+from detection.model_preloader import start_background_preload
 
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
@@ -35,6 +36,8 @@ async def lifespan(app: FastAPI):
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     # Start Telegram bot poller only when TELEGRAM_BOT_TOKEN is configured
     bot_worker.start()
+    # Warm up YOLO + ONNX plate detector + EasyOCR in the background
+    start_background_preload()
     yield
     bot_worker.stop()
 
