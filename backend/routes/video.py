@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 import shutil
 import uuid
 
+import cv2
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
@@ -14,7 +16,10 @@ from backend.db import PROJECT_ROOT, get_connection, normalize_plate
 from backend.routes.violations import fetch_violation_row
 from backend.services.nepal import ad_to_bs_dict, format_plate_display, get_default_fine_npr
 from backend.services.notifications import build_warning_parts, send_telegram_message
-from backend.services.parking import find_nearest_free_spots, get_repeat_offender_count, haversine_meters
+from backend.services.parking import find_nearest_free_spots, get_repeat_offender_count
+from backend.services.plate_match import match_plate_in_db
+from detection.debug_utils import DebugStageWriter
+from detection.plate_ocr import read_manual_plate_box
 from detection.video_pipeline import analyze_video_pipeline, inspect_video
 from detection.zones import Zone, load_zones
 
@@ -24,6 +29,7 @@ NPT = timezone(timedelta(hours=5, minutes=45))
 VIDEOS_DIR = PROJECT_ROOT / "data" / "videos"
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
 TEMP_VIDEO_DIR = UPLOADS_DIR / "videos"
+SAVED_ZONES_PATH = PROJECT_ROOT / "data" / "saved_zones.json"
 ALLOWED_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 
 
@@ -37,6 +43,43 @@ def _default_polygon(zone_type: str = "no_parking") -> list[list[float]]:
     return [[0.1, 0.52], [0.9, 0.52], [0.92, 0.92], [0.08, 0.92]]
 
 
+def _default_zone_list() -> list[dict]:
+    zones = load_zones()
+    out = []
+    for z in zones:
+        out.append(
+            {
+                "id": z.code,
+                "code": z.code,
+                "name": z.name,
+                "zone_type": z.zone_type,
+                "warn_minutes": round(z.warn_seconds / 60.0, 2),
+                "warn_seconds": z.warn_seconds,
+                "visible": True,
+                "closed": True,
+                "polygon": [[round(x, 4), round(y, 4)] for x, y in z.polygon],
+            }
+        )
+    return out
+
+
+def _read_saved_zone_presets() -> dict:
+    if not SAVED_ZONES_PATH.exists():
+        return {"presets": []}
+    try:
+        data = json.loads(SAVED_ZONES_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("presets"), list):
+            return data
+    except Exception:
+        pass
+    return {"presets": []}
+
+
+def _write_saved_zone_presets(data: dict) -> None:
+    SAVED_ZONES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SAVED_ZONES_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def _find_job_video(job_id: str) -> Path:
     matches = list(TEMP_VIDEO_DIR.glob(f"{job_id}.*"))
     if not matches:
@@ -46,7 +89,7 @@ def _find_job_video(job_id: str) -> Path:
 
 @router.get("/samples")
 def list_sample_videos():
-    """List sample videos placed in data/videos/ plus default polygons."""
+    """List sample videos placed in data/videos/ plus default polygons and saved zone presets."""
     VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
     files = sorted(
         f.name for f in VIDEOS_DIR.iterdir()
@@ -58,9 +101,110 @@ def list_sample_videos():
             "no_parking": _default_polygon("no_parking"),
             "footpath": _default_polygon("footpath"),
         },
+        "default_zones": _default_zone_list(),
+        "saved_presets": _read_saved_zone_presets().get("presets", []),
         "default_fine_npr": get_default_fine_npr(),
         "fine_is_placeholder": True,
     }
+
+
+class ZoneSpec(BaseModel):
+    id: str | None = None
+    code: str = "Z1"
+    name: str = "Zone 1"
+    zone_type: str = "no_parking"
+    warn_minutes: float | None = Field(default=None, ge=0.0, le=120.0)
+    warn_seconds: int | None = Field(default=None, ge=0, le=7200)
+    visible: bool = True
+    closed: bool = True
+    polygon: list[list[float]] = Field(default_factory=list)
+
+
+class SaveZonePresetRequest(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    source_key: str = Field(default="default", max_length=120)
+    zones: list[ZoneSpec]
+
+
+@router.get("/zone-presets")
+def list_zone_presets(source_key: str | None = None):
+    presets = _read_saved_zone_presets().get("presets", [])
+    if source_key:
+        low = source_key.strip().lower()
+        matching = [p for p in presets if str(p.get("source_key", "")).lower() == low]
+        others = [p for p in presets if str(p.get("source_key", "")).lower() != low]
+        return {"presets": matching + others, "matching_count": len(matching)}
+    return {"presets": presets, "matching_count": len(presets)}
+
+
+@router.post("/zone-presets", status_code=201)
+def save_zone_preset(body: SaveZonePresetRequest):
+    valid_zones = []
+    for idx, z in enumerate(body.zones, start=1):
+        if len(z.polygon) < 3:
+            continue
+        ztype = z.zone_type if z.zone_type in ("no_parking", "footpath") else "no_parking"
+        warn_s = (
+            int(z.warn_seconds)
+            if z.warn_seconds is not None
+            else int(round((z.warn_minutes if z.warn_minutes is not None else 0.17) * 60))
+        )
+        valid_zones.append(
+            {
+                "id": z.id or f"z{idx}",
+                "code": (z.code or f"Z{idx}").upper(),
+                "name": z.name.strip() or f"Zone {idx}",
+                "zone_type": ztype,
+                "warn_seconds": max(0, warn_s),
+                "warn_minutes": round(max(0, warn_s) / 60.0, 2),
+                "visible": bool(z.visible),
+                "closed": True,
+                "polygon": [[round(float(p[0]), 4), round(float(p[1]), 4)] for p in z.polygon],
+            }
+        )
+
+    if not valid_zones:
+        raise HTTPException(status_code=400, detail="Draw at least one closed zone with 3+ points before saving.")
+
+    data = _read_saved_zone_presets()
+    presets = data.get("presets", [])
+    preset_id = f"preset_{uuid.uuid4().hex[:8]}"
+    now_str = datetime.now(NPT).isoformat(timespec="seconds")
+
+    entry = {
+        "id": preset_id,
+        "label": body.label.strip(),
+        "source_key": body.source_key.strip() or "default",
+        "updated_at": now_str,
+        "zones": valid_zones,
+    }
+    replaced = False
+    for i, existing in enumerate(presets):
+        if (
+            str(existing.get("label", "")).lower() == entry["label"].lower()
+            and str(existing.get("source_key", "")).lower() == entry["source_key"].lower()
+        ):
+            entry["id"] = existing.get("id", preset_id)
+            presets[i] = entry
+            replaced = True
+            break
+    if not replaced:
+        presets.insert(0, entry)
+
+    data["presets"] = presets[:40]
+    _write_saved_zone_presets(data)
+    return entry
+
+
+@router.delete("/zone-presets/{preset_id}")
+def delete_zone_preset(preset_id: str):
+    data = _read_saved_zone_presets()
+    before = len(data.get("presets", []))
+    data["presets"] = [p for p in data.get("presets", []) if p.get("id") != preset_id]
+    if len(data["presets"]) == before:
+        raise HTTPException(status_code=404, detail="Saved zone preset not found")
+    _write_saved_zone_presets(data)
+    return {"deleted": True, "id": preset_id}
 
 
 @router.post("/upload")
@@ -102,6 +246,12 @@ async def upload_or_select_video(
         dest.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=str(exc))
 
+    presets = _read_saved_zone_presets().get("presets", [])
+    matching_preset = next(
+        (p for p in presets if str(p.get("source_key", "")).lower() == display_name.lower()),
+        None,
+    )
+
     return {
         "job_id": job_id,
         "filename": display_name,
@@ -111,6 +261,8 @@ async def upload_or_select_video(
             "no_parking": _default_polygon("no_parking"),
             "footpath": _default_polygon("footpath"),
         },
+        "default_zones": _default_zone_list(),
+        "matching_preset": matching_preset,
     }
 
 
@@ -119,13 +271,15 @@ class AnalyzeVideoRequest(BaseModel):
     zone_code: str = "Z1"
     zone_type: str | None = None
     polygon: list[list[float]] | None = None
+    zones: list[ZoneSpec] | None = None
     sample_fps: float = Field(default=3.0, ge=1.0, le=5.0)
     min_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
+    debug: bool = False
 
 
 @router.post("/analyze")
 def analyze_video(body: AnalyzeVideoRequest):
-    """Steps 2–4 (+ initial Steps 5–7 preview): sample frames, run YOLO + zone check + EasyOCR."""
+    """Steps 2–4 (+ initial Steps 5–7 preview): sample frames, run YOLO + multi-zone check + staged OCR."""
     video_path = _find_job_video(body.job_id)
 
     conn = get_connection()
@@ -135,29 +289,56 @@ def analyze_video(body: AnalyzeVideoRequest):
         ).fetchone()
         if not zrow:
             raise HTTPException(status_code=404, detail="Zone not found")
-        ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
-        poly = body.polygon if body.polygon and len(body.polygon) >= 3 else _default_polygon(ztype)
 
-        zone = Zone(
-            code=zrow["code"],
-            name=zrow["name"],
-            zone_type=ztype,
-            warn_seconds=int(zrow["warn_seconds"]),
-            polygon=[(float(p[0]), float(p[1])) for p in poly],
-        )
+        active_zones: list[Zone] = []
+        if body.zones:
+            for idx, zs in enumerate(body.zones, start=1):
+                if not zs.visible or len(zs.polygon) < 3:
+                    continue
+                zt = zs.zone_type if zs.zone_type in ("no_parking", "footpath") else "no_parking"
+                ws = (
+                    int(zs.warn_seconds)
+                    if zs.warn_seconds is not None
+                    else int(round((zs.warn_minutes if zs.warn_minutes is not None else 0.17) * 60))
+                )
+                active_zones.append(
+                    Zone(
+                        code=(zs.code or f"Z{idx}").upper(),
+                        name=zs.name.strip() or f"Zone {idx}",
+                        zone_type=zt,
+                        warn_seconds=max(0, ws),
+                        polygon=[(float(p[0]), float(p[1])) for p in zs.polygon],
+                    )
+                )
+
+        if not active_zones:
+            ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
+            poly = body.polygon if body.polygon and len(body.polygon) >= 3 else _default_polygon(ztype)
+            active_zones.append(
+                Zone(
+                    code=zrow["code"],
+                    name=zrow["name"],
+                    zone_type=ztype,
+                    warn_seconds=int(zrow["warn_seconds"]),
+                    polygon=[(float(p[0]), float(p[1])) for p in poly],
+                )
+            )
 
         result = analyze_video_pipeline(
             video_path=video_path,
-            zone=zone,
+            zone=active_zones,
             out_dir=UPLOADS_DIR,
             job_id=body.job_id,
             sample_fps=body.sample_fps,
             min_seconds=body.min_seconds,
+            debug=body.debug,
         )
 
-        # Build URLs for the frontend pipeline UI
         result["detection_frame_url"] = (
             f"/uploads/{result['detection_frame_file']}" if result["detection_frame_file"] else None
+        )
+        result["offender_raw_frame_url"] = (
+            f"/uploads/{result['offender_raw_frame_file']}" if result.get("offender_raw_frame_file") else None
         )
         result["plate_crop_url"] = (
             f"/uploads/{result['plate_crop_file']}" if result["plate_crop_file"] else None
@@ -166,19 +347,22 @@ def analyze_video(body: AnalyzeVideoRequest):
             f"/uploads/{result['evidence_file']}" if result["evidence_file"] else None
         )
         result["zone"] = dict(zrow)
-        result["zone"]["zone_type"] = ztype
+        result["zone"]["zone_type"] = result.get("matched_zone_type", zrow["zone_type"])
 
-        # Step 5 preview if OCR got a plate
+        # Step 5 preview: fuzzy match against ALL database plates
+        fuzzy_match = None
         owner_lookup = None
         repeat_count = 0
         if result["ocr_plate"]:
-            key = normalize_plate(result["ocr_plate"])
-            orow = conn.execute("SELECT * FROM owners WHERE plate_key = ?", (key,)).fetchone()
-            repeat_count = get_repeat_offender_count(conn, key)
-            if orow:
-                owner_lookup = dict(orow)
+            fuzzy_match = match_plate_in_db(conn, result["ocr_plate"])
+            if fuzzy_match["status"] == "auto_match" and fuzzy_match.get("matched_owner"):
+                owner_lookup = fuzzy_match["matched_owner"]
+                repeat_count = get_repeat_offender_count(conn, owner_lookup["plate_key"])
+            else:
+                key = normalize_plate(result["ocr_plate"])
+                repeat_count = get_repeat_offender_count(conn, key)
 
-        # Step 7 preview: nearest 5 free parking spots ranked with distance
+        # Step 7 preview: nearest 5 free parking spots ranked with distance (from origin/main)
         nearest_free_5 = find_nearest_free_spots(conn, zrow["lat"], zrow["lng"], limit=5)
         nearest_free = nearest_free_5[0] if nearest_free_5 else None
 
@@ -187,7 +371,7 @@ def analyze_video(body: AnalyzeVideoRequest):
         warn_parts = build_warning_parts(
             plate=preview_plate,
             zone_name=zrow["name"],
-            zone_type=ztype,
+            zone_type=result["zone"]["zone_type"],
             warn_seconds=int(zrow["warn_seconds"]),
             nearest_spot=nearest_free,
             nearest_spots=nearest_free_5,
@@ -195,6 +379,7 @@ def analyze_video(body: AnalyzeVideoRequest):
             fine_npr=fine_npr,
         )
 
+        result["fuzzy_match"] = fuzzy_match
         result["owner"] = owner_lookup
         result["owner_found"] = owner_lookup is not None
         result["repeat_count"] = repeat_count
@@ -208,6 +393,62 @@ def analyze_video(body: AnalyzeVideoRequest):
         conn.close()
 
 
+class ManualPlateBoxRequest(BaseModel):
+    job_id: str
+    box: list[float] = Field(min_length=4, max_length=4)
+    frame_file: str | None = None
+    debug: bool = False
+
+
+@router.post("/manual-plate")
+def read_manual_plate(body: ManualPlateBoxRequest):
+    """Stage 2(c) manual fallback: crop user-drawn box from a video frame and run OCR + fuzzy match."""
+    safe_name = Path(body.frame_file).name if body.frame_file else f"{body.job_id}_offender_raw.jpg"
+    frame_path = UPLOADS_DIR / safe_name
+    if not frame_path.exists():
+        frame_path = UPLOADS_DIR / f"{body.job_id}_frame0.jpg"
+    if not frame_path.exists():
+        raise HTTPException(status_code=404, detail="Frame image not found for manual plate crop.")
+
+    frame = cv2.imread(str(frame_path))
+    if frame is None:
+        raise HTTPException(status_code=400, detail="Could not read frame image.")
+
+    debug_writer = DebugStageWriter(session_name=f"{body.job_id}_manual", enabled=body.debug)
+    x1, y1, x2, y2 = [max(0.0, min(1.0, float(v))) for v in body.box]
+    res = read_manual_plate_box(
+        frame,
+        (x1, y1, x2, y2),
+        normalized=True,
+        debug_writer=debug_writer,
+        debug_label="manual_box",
+    )
+
+    crop_name = f"{body.job_id}_plate_manual_{uuid.uuid4().hex[:5]}.jpg"
+    if res.plate_crop is not None and res.plate_crop.size > 0:
+        cv2.imwrite(str(UPLOADS_DIR / crop_name), res.plate_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 94])
+        crop_url = f"/uploads/{crop_name}"
+    else:
+        crop_url = None
+
+    conn = get_connection()
+    try:
+        fuzzy = match_plate_in_db(conn, res.normalized_plate) if res.normalized_plate else None
+        return {
+            "plate_crop_url": crop_url,
+            "raw_ocr_text": res.raw_text,
+            "normalized_plate": res.normalized_plate,
+            "confidence": round(res.confidence, 4),
+            "locator_method": "manual",
+            "ocr_method": res.ocr_method,
+            "best_variant": res.best_variant,
+            "candidates": res.candidates[:8],
+            "fuzzy_match": fuzzy,
+        }
+    finally:
+        conn.close()
+
+
 class ConfirmVideoRequest(BaseModel):
     job_id: str
     plate: str = Field(min_length=2, max_length=40)
@@ -216,11 +457,14 @@ class ConfirmVideoRequest(BaseModel):
     photo_url: str | None = None
     note: str | None = None
     warn_seconds: int | None = Field(default=None, ge=0, le=600)
+    ocr_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    match_confirmed: bool = False
+    manual_override: bool = False
 
 
 @router.post("/confirm", status_code=201)
 def confirm_video_violation(body: ConfirmVideoRequest):
-    """Steps 5–7 final submit: look up owner, send Telegram (or SMS preview), save violation to dashboard."""
+    """Steps 5–7 final submit: refuse unconfirmed low-confidence matches, then save violation."""
     plate_key = normalize_plate(body.plate)
     plate_display = format_plate_display(body.plate)
     conn = get_connection()
@@ -231,9 +475,22 @@ def confirm_video_violation(body: ConfirmVideoRequest):
         if not zrow:
             raise HTTPException(status_code=404, detail="Zone not found")
 
+        fuzzy = match_plate_in_db(conn, body.plate)
+        if not body.match_confirmed and not body.manual_override:
+            if fuzzy["status"] != "auto_match":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Low-confidence or unmatched plate requires explicit user confirmation or manual edit before creating a violation.",
+                )
+            if body.ocr_confidence is not None and body.ocr_confidence < 0.70:
+                raise HTTPException(
+                    status_code=400,
+                    detail="OCR confidence is below 70%. Please confirm or edit the plate first.",
+                )
+
         ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
         owner = conn.execute("SELECT * FROM owners WHERE plate_key = ?", (plate_key,)).fetchone()
-        if not owner:
+        if not owner and not body.manual_override:
             raise HTTPException(
                 status_code=404,
                 detail=(
@@ -241,8 +498,9 @@ def confirm_video_violation(body: ConfirmVideoRequest):
                     "यो नम्बर प्लेट डाटाबेसमा फेला परेन"
                 ),
             )
-        owner_id = owner["id"]
-        plate_display = owner["plate"]
+        owner_id = owner["id"] if owner else None
+        if owner:
+            plate_display = owner["plate"]
 
         repeat_count = get_repeat_offender_count(conn, plate_key)
         nearest_free_5 = find_nearest_free_spots(conn, zrow["lat"], zrow["lng"], limit=5)
@@ -263,7 +521,6 @@ def confirm_video_violation(body: ConfirmVideoRequest):
             fine_npr=fine_npr,
         )
 
-        # Send real Telegram warning if token + owner chat_id are configured
         target_chat_id = owner["telegram_chat_id"] if owner else None
         tg_sent, tg_status = send_telegram_message(target_chat_id, warn_parts["bilingual"])
 
@@ -312,6 +569,7 @@ def confirm_video_violation(body: ConfirmVideoRequest):
             "violation": violation,
             "owner_found": owner is not None,
             "owner": dict(owner) if owner else None,
+            "fuzzy_match": fuzzy,
             "warning": warn_parts,
             "telegram_sent": tg_sent,
             "telegram_status": tg_status,

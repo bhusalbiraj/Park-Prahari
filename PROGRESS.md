@@ -73,6 +73,12 @@ Optional user setup: add `TELEGRAM_BOT_TOKEN` in `.env`, drop a sample street vi
 - [x] "Where do you want to go?" destination search on home page with 62 built-in Kathmandu places, GPS, map click, 5 nearest spots + lines
 - [x] Updated README (Telegram setup + demo script), verified tests & live app, pushed to `origin main`
 
+### Round 4: Staged plate pipeline & multi-zone editor
+- [x] **Part A — Modular plate reading pipeline** — split into `vehicle_detector.py` (YOLO + tracking), `plate_locator.py` (`plate.pt` -> contour -> manual), `plate_preprocess.py` (padding, grayscale, >=300px, CLAHE, denoise, adaptive threshold, deskew), `plate_ocr_engine.py` (EasyOCR `['en','ne']`, A-Z/0-9 English allowlist), `plate_voter.py` (confidence-weighted multi-frame voting), `debug_utils.py` (`debug/` output), improved `normalise_plate()` with position-aware OCR fixes, fuzzy DB matching (`backend/services/plate_match.py`), `/api/owners/match`, `/api/video/manual-plate`, and safety guard blocking unconfirmed low-confidence violations.
+- [ ] **Part B — Multi-zone drawing tool & live preview**
+- [ ] **Part C — Plate tests, evaluate.py & sample folder**
+- [ ] **Part D — Training guide & helper script**
+
 ## Known issues
 - EasyOCR's Nepali (`ne`) model weights download on first OCR run when online; if offline or slow, it falls back gracefully to `en` or manual plate entry (`DISABLE_OCR=1`).
 - OpenStreetMap tiles need internet to show street map background imagery; pins, popups, distances, and all app flows still work with a friendly warning banner if offline.
