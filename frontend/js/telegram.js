@@ -100,8 +100,13 @@ async function loadTelegramPage() {
     }
   } catch (err) {
     badge.className = "badge badge-full";
-    badge.textContent = "Error";
-    msgEl.textContent = err.message;
+    badge.textContent = "Server error";
+    const isNetwork = err && /failed to fetch|networkerror/i.test(String(err.message || ""));
+    msgEl.textContent = isNetwork
+      ? "Could not reach the backend server. Make sure uvicorn is running and open http://127.0.0.1:8000/telegram.html (then click Refresh)."
+      : err.message;
+    hint.style.display = "block";
+    grid.innerHTML = `<div class="empty-state" style="color:var(--crimson);">${PP.escapeHtml(msgEl.textContent)}</div>`;
   }
 }
 

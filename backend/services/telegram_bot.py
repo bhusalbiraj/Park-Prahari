@@ -28,7 +28,7 @@ class TelegramBotWorker:
     def __init__(self) -> None:
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._offset = 0
         self._bot_username: str | None = None
         self._bot_name: str | None = None
@@ -57,8 +57,8 @@ class TelegramBotWorker:
 
         with self._lock:
             recent = (time.time() - self._last_checked) < 15 and token == self._token_cache and not force
-            if recent:
-                return self._status_snapshot(token)
+        if recent:
+            return self._status_snapshot(token)
 
         self._token_cache = token
         try:
