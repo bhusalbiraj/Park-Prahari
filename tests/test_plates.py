@@ -165,13 +165,16 @@ class TestPlateVoter(unittest.TestCase):
 
 
 class TestPreprocessAndContourLocator(unittest.TestCase):
-    def test_preprocess_produces_3_variants_upscaled_300px(self):
+    def test_preprocess_produces_variants_upscaled_400px(self):
         tiny = np.full((32, 96, 3), 230, dtype=np.uint8)
         cv2.putText(tiny, "BA 1 PA", (6, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (20, 20, 20), 2)
-        variants, angle = preprocess_plate_variants(tiny, min_width=300)
-        self.assertEqual(set(variants.keys()), {"clahe_gray", "denoised_sharp", "adaptive_thresh"})
+        variants, angle = preprocess_plate_variants(tiny, min_width=400)
+        self.assertEqual(
+            set(variants.keys()),
+            {"clahe_gray", "denoised_sharp", "adaptive_thresh", "inverted_clahe"},
+        )
         for name, img in variants.items():
-            self.assertGreaterEqual(img.shape[1], 300, msg=f"{name} width < 300")
+            self.assertGreaterEqual(img.shape[1], 400, msg=f"{name} width < 400")
             self.assertEqual(img.ndim, 2)
         self.assertIsInstance(angle, float)
 
