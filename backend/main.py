@@ -13,7 +13,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend.db import PROJECT_ROOT, get_connection, init_db
-from backend.routes import owners, parking, reports, video, violations, zones
+from backend.routes import owners, parking, reports, telegram, video, violations, zones
+from backend.services.telegram_bot import bot_worker
 from data.seed import seed_database
 
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
@@ -32,7 +33,10 @@ async def lifespan(app: FastAPI):
     if zone_count == 0:
         seed_database(reset=False)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    # Start Telegram bot poller only when TELEGRAM_BOT_TOKEN is configured
+    bot_worker.start()
     yield
+    bot_worker.stop()
 
 
 app = FastAPI(
@@ -66,6 +70,7 @@ app.include_router(parking.router)
 app.include_router(violations.router)
 app.include_router(video.router)
 app.include_router(reports.router)
+app.include_router(telegram.router)
 
 # Serve saved violation snapshots and the plain HTML/CSS/JS frontend
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
