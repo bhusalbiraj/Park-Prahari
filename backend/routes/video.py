@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import shutil
+import threading
 import uuid
 
 import cv2
@@ -281,18 +282,61 @@ class AnalyzeVideoRequest(BaseModel):
     zone_type: str | None = None
     polygon: list[list[float]] | None = None
     zones: list[ZoneSpec] | None = None
-    sample_fps: float = Field(default=3.0, ge=1.0, le=5.0)
+    sample_fps: float = Field(default=2.0, ge=0.5, le=5.0)
+    full_video: bool = False
     min_seconds: float = Field(default=2.0, ge=0.0, le=60.0)
     debug: bool = False
     locked_track_id: str | None = None
     locked_rel_box: list[float] | None = None
 
 
-@router.post("/analyze")
-def analyze_video(body: AnalyzeVideoRequest):
-    """Steps 2–4 (+ initial Steps 5–7 preview): sample frames, run YOLO + multi-zone check + staged OCR."""
-    video_path = _find_job_video(body.job_id)
+_JOBS_LOCK = threading.Lock()
+_ANALYSIS_JOBS: dict[str, dict] = {}
+_ANALYSIS_CANCEL: dict[str, threading.Event] = {}
 
+
+def _resolve_active_zones(body: AnalyzeVideoRequest, zrow) -> list[Zone]:
+    active_zones: list[Zone] = []
+    if body.zones:
+        for idx, zs in enumerate(body.zones, start=1):
+            if not zs.visible or len(zs.polygon) < 3:
+                continue
+            zt = zs.zone_type if zs.zone_type in ("no_parking", "footpath") else "no_parking"
+            ws = (
+                int(zs.warn_seconds)
+                if zs.warn_seconds is not None
+                else int(round((zs.warn_minutes if zs.warn_minutes is not None else 0.17) * 60))
+            )
+            active_zones.append(
+                Zone(
+                    code=(zs.code or f"Z{idx}").upper(),
+                    name=zs.name.strip() or f"Zone {idx}",
+                    zone_type=zt,
+                    warn_seconds=max(0, ws),
+                    polygon=[(float(p[0]), float(p[1])) for p in zs.polygon],
+                )
+            )
+    if not active_zones:
+        ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
+        poly = body.polygon if body.polygon and len(body.polygon) >= 3 else _default_polygon(ztype)
+        active_zones.append(
+            Zone(
+                code=zrow["code"],
+                name=zrow["name"],
+                zone_type=ztype,
+                warn_seconds=int(zrow["warn_seconds"]),
+                polygon=[(float(p[0]), float(p[1])) for p in poly],
+            )
+        )
+    return active_zones
+
+
+def _run_analysis_enriched(
+    body: AnalyzeVideoRequest,
+    video_path: Path,
+    progress_cb=None,
+    cancel_event: threading.Event | None = None,
+) -> dict:
     conn = get_connection()
     try:
         zrow = conn.execute(
@@ -301,65 +345,27 @@ def analyze_video(body: AnalyzeVideoRequest):
         if not zrow:
             raise HTTPException(status_code=404, detail="Zone not found")
 
-        active_zones: list[Zone] = []
-        if body.zones:
-            for idx, zs in enumerate(body.zones, start=1):
-                if not zs.visible or len(zs.polygon) < 3:
-                    continue
-                zt = zs.zone_type if zs.zone_type in ("no_parking", "footpath") else "no_parking"
-                ws = (
-                    int(zs.warn_seconds)
-                    if zs.warn_seconds is not None
-                    else int(round((zs.warn_minutes if zs.warn_minutes is not None else 0.17) * 60))
-                )
-                active_zones.append(
-                    Zone(
-                        code=(zs.code or f"Z{idx}").upper(),
-                        name=zs.name.strip() or f"Zone {idx}",
-                        zone_type=zt,
-                        warn_seconds=max(0, ws),
-                        polygon=[(float(p[0]), float(p[1])) for p in zs.polygon],
-                    )
-                )
-
-        if not active_zones:
-            ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
-            poly = body.polygon if body.polygon and len(body.polygon) >= 3 else _default_polygon(ztype)
-            active_zones.append(
-                Zone(
-                    code=zrow["code"],
-                    name=zrow["name"],
-                    zone_type=ztype,
-                    warn_seconds=int(zrow["warn_seconds"]),
-                    polygon=[(float(p[0]), float(p[1])) for p in poly],
-                )
-            )
-
-        try:
-            lock_tuple = (
-                tuple(float(v) for v in body.locked_rel_box[:4])
-                if body.locked_rel_box and len(body.locked_rel_box) == 4
-                else None
-            )
-            result = analyze_video_pipeline(
-                video_path=video_path,
-                zone=active_zones,
-                out_dir=UPLOADS_DIR,
-                job_id=body.job_id,
-                sample_fps=body.sample_fps,
-                min_seconds=body.min_seconds,
-                debug=body.debug,
-                locked_track_id=body.locked_track_id,
-                locked_rel_box=lock_tuple,
-            )
-        except Exception as exc:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    f"Could not finish analyzing this video ({exc}). "
-                    "Please try another clip, adjust the zone, or enter the number plate manually."
-                ),
-            )
+        active_zones = _resolve_active_zones(body, zrow)
+        lock_tuple = (
+            tuple(float(v) for v in body.locked_rel_box[:4])
+            if body.locked_rel_box and len(body.locked_rel_box) == 4
+            else None
+        )
+        result = analyze_video_pipeline(
+            video_path=video_path,
+            zone=active_zones,
+            out_dir=UPLOADS_DIR,
+            job_id=body.job_id,
+            sample_fps=body.sample_fps,
+            min_seconds=body.min_seconds,
+            debug=body.debug,
+            locked_track_id=body.locked_track_id,
+            locked_rel_box=lock_tuple,
+            full_video=body.full_video,
+            max_duration_sec=None if body.full_video else 15.0,
+            progress_cb=progress_cb,
+            cancel_event=cancel_event,
+        )
 
         result["detection_frame_url"] = (
             f"/uploads/{result['detection_frame_file']}" if result["detection_frame_file"] else None
@@ -376,7 +382,6 @@ def analyze_video(body: AnalyzeVideoRequest):
         result["zone"] = dict(zrow)
         result["zone"]["zone_type"] = result.get("matched_zone_type", zrow["zone_type"])
 
-        # Step 5 preview: fuzzy match against ALL database plates
         fuzzy_match = None
         owner_lookup = None
         repeat_count = 0
@@ -389,7 +394,6 @@ def analyze_video(body: AnalyzeVideoRequest):
                 key = normalize_plate(result["ocr_plate"])
                 repeat_count = get_repeat_offender_count(conn, key)
 
-        # Step 7 preview: nearest 5 free parking spots ranked with distance (from origin/main)
         nearest_free_5 = find_nearest_free_spots(conn, zrow["lat"], zrow["lng"], limit=5)
         nearest_free = nearest_free_5[0] if nearest_free_5 else None
 
@@ -418,6 +422,117 @@ def analyze_video(body: AnalyzeVideoRequest):
         return result
     finally:
         conn.close()
+
+
+@router.post("/analyze-start")
+def start_analyze_job(body: AnalyzeVideoRequest):
+    """Start video analysis as a background job with real progress and cancel support."""
+    video_path = _find_job_video(body.job_id)
+    analysis_id = f"an_{uuid.uuid4().hex[:10]}"
+    cancel_ev = threading.Event()
+    with _JOBS_LOCK:
+        _ANALYSIS_CANCEL[analysis_id] = cancel_ev
+        _ANALYSIS_JOBS[analysis_id] = {
+            "analysis_id": analysis_id,
+            "job_id": body.job_id,
+            "status": "running",
+            "phase": "queued",
+            "current": 0,
+            "total": 1,
+            "percent": 2,
+            "message": "Starting analysis...",
+            "result": None,
+            "error": None,
+        }
+
+    def _on_progress(phase: str, current: int, total: int, message: str) -> None:
+        safe_total = max(1, int(total or 1))
+        if phase == "scanning":
+            pct = 5 + int(round(min(1.0, current / safe_total) * 60))
+        elif phase == "locating":
+            pct = 65 + int(round(min(1.0, current / safe_total) * 15))
+        elif phase == "ocr":
+            pct = 80 + int(round(min(1.0, current / safe_total) * 18))
+        elif phase == "done":
+            pct = 100
+        else:
+            pct = 5
+        with _JOBS_LOCK:
+            job = _ANALYSIS_JOBS.get(analysis_id)
+            if job and job["status"] == "running":
+                job["phase"] = phase
+                job["current"] = int(current)
+                job["total"] = safe_total
+                job["percent"] = max(job["percent"], min(99, pct))
+                job["message"] = message
+
+    def _worker() -> None:
+        try:
+            res = _run_analysis_enriched(
+                body, video_path, progress_cb=_on_progress, cancel_event=cancel_ev
+            )
+            with _JOBS_LOCK:
+                job = _ANALYSIS_JOBS.get(analysis_id)
+                if job is not None:
+                    job["status"] = "cancelled" if res.get("cancelled") else "done"
+                    job["phase"] = "cancelled" if res.get("cancelled") else "done"
+                    job["percent"] = 100 if not res.get("cancelled") else job["percent"]
+                    job["message"] = "Cancelled." if res.get("cancelled") else "Done."
+                    job["result"] = res
+        except Exception as exc:
+            with _JOBS_LOCK:
+                job = _ANALYSIS_JOBS.get(analysis_id)
+                if job is not None:
+                    job["status"] = "error"
+                    job["phase"] = "error"
+                    job["message"] = f"No plate found ({exc})"
+                    job["error"] = str(exc)
+
+    t = threading.Thread(target=_worker, name=f"pp-analyze-{analysis_id}", daemon=True)
+    t.start()
+    return {"analysis_id": analysis_id, "status": "running", "message": "Starting analysis..."}
+
+
+@router.get("/analyze-status/{analysis_id}")
+def get_analyze_status(analysis_id: str):
+    """Poll real progress for a background video analysis job."""
+    with _JOBS_LOCK:
+        job = _ANALYSIS_JOBS.get(analysis_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Analysis job not found")
+        return dict(job)
+
+
+@router.post("/analyze-cancel/{analysis_id}")
+def cancel_analyze_job(analysis_id: str):
+    """Request cancellation of a running background video analysis job."""
+    with _JOBS_LOCK:
+        ev = _ANALYSIS_CANCEL.get(analysis_id)
+        job = _ANALYSIS_JOBS.get(analysis_id)
+        if ev is None or job is None:
+            raise HTTPException(status_code=404, detail="Analysis job not found")
+        ev.set()
+        if job["status"] == "running":
+            job["message"] = "Cancelling..."
+        return {"analysis_id": analysis_id, "cancelling": True}
+
+
+@router.post("/analyze")
+def analyze_video(body: AnalyzeVideoRequest):
+    """Synchronous video analysis endpoint (kept for API compatibility)."""
+    video_path = _find_job_video(body.job_id)
+    try:
+        return _run_analysis_enriched(body, video_path)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Could not finish analyzing this video ({exc}). "
+                "Please try another clip, adjust the zone, or enter the number plate manually."
+            ),
+        )
 
 
 class ManualPlateBoxRequest(BaseModel):
