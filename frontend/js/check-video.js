@@ -1,10 +1,22 @@
-// Check a Video - 7-step animated pipeline UI with optional polygon adjustment
+// Check a Video - 7-step animated pipeline UI with:
+//   - Multi-zone interactive drawing tool (zone-editor.js)
+//   - Staged plate details (crop, raw OCR, normalised plate, script, confidence, method badge, candidate chips)
+//   - Manual click-drag plate box fallback (plate-box.js)
+//   - 3-tier fuzzy match confirmation ("Did you mean ...?" / bilingual not-found)
 
 let currentJob = null;
 let analysisData = null;
-let defaultPolygons = {};
-let customPolygon = [];
-let frameImg = null;
+let zoneEditor = null;
+let plateBoxSelector = null;
+let currentPlateMeta = {
+  raw_ocr_text: "",
+  normalized_plate: "",
+  confidence: 0,
+  locator_method: "contour",
+  script: "en",
+  crop_url: "",
+};
+let currentFuzzy = null;
 
 function setStepState(num, state, label) {
   const el = document.querySelector(`.pipeline-step[data-step="${num}"]`);
@@ -21,63 +33,111 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-function drawPolygonCanvas() {
-  const canvas = document.getElementById("zone-canvas");
-  if (!canvas || !frameImg) return;
-  const maxW = Math.min(820, canvas.parentElement.clientWidth || 720);
-  const scale = maxW / frameImg.naturalWidth;
-  canvas.width = Math.round(frameImg.naturalWidth * scale);
-  canvas.height = Math.round(frameImg.naturalHeight * scale);
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
+function renderPlateMetaCard(meta) {
+  const wrap = document.getElementById("s4-plate-meta");
+  if (!wrap) return;
+  const confPct = Math.round(Math.max(0, Math.min(1, Number(meta.confidence || 0))) * 100);
+  const confClass = confPct >= 80 ? "is-high" : confPct >= 50 ? "is-mid" : "is-low";
+  const methodLabel =
+    meta.locator_method === "model"
+      ? "model (plate.pt)"
+      : meta.locator_method === "manual"
+      ? "manual box"
+      : "contour fallback";
+  const methodClass =
+    meta.locator_method === "model"
+      ? "badge-free"
+      : meta.locator_method === "manual"
+      ? "badge-info"
+      : "badge-no_parking";
+  const scriptLabel =
+    meta.script === "ne"
+      ? "नेपाली (Devanagari)"
+      : meta.script === "mixed"
+      ? "Mixed script"
+      : "English (Latin)";
 
-  if (customPolygon.length > 0) {
-    const ztype = document.getElementById("cv-zone-type").value;
-    const stroke = ztype === "footpath" ? "#9e1b32" : "#d99116";
-    const fill = ztype === "footpath" ? "rgba(158, 27, 50, 0.22)" : "rgba(217, 145, 22, 0.24)";
-    ctx.beginPath();
-    customPolygon.forEach(([nx, ny], idx) => {
-      const px = nx * canvas.width;
-      const py = ny * canvas.height;
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    if (customPolygon.length >= 3) {
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-    }
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    customPolygon.forEach(([nx, ny], i) => {
-      const px = nx * canvas.width;
-      const py = ny * canvas.height;
-      ctx.beginPath();
-      ctx.arc(px, py, 6, 0, Math.PI * 2);
-      ctx.fillStyle = "#f7c948";
-      ctx.fill();
-      ctx.strokeStyle = "#143a6b";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = "#143a6b";
-      ctx.font = "bold 11px Poppins, sans-serif";
-      ctx.fillText(String(i + 1), px + 8, py - 6);
-    });
-  }
+  wrap.innerHTML = `
+    <div class="plate-meta-item">
+      <small>Raw OCR text</small>
+      <strong>${meta.raw_ocr_text ? PP.escapeHtml(meta.raw_ocr_text) : "—"}</strong>
+      <span style="font-size:0.7rem; color:var(--ink-muted);">${PP.escapeHtml(scriptLabel)}</span>
+    </div>
+    <div class="plate-meta-item">
+      <small>Normalised plate</small>
+      <code>${meta.normalized_plate ? PP.escapeHtml(meta.normalized_plate) : "—"}</code>
+    </div>
+    <div class="plate-meta-item">
+      <small>Confidence score</small>
+      <div class="conf-meter">
+        <div class="conf-bar"><span class="${confClass}" style="width:${confPct}%"></span></div>
+        <strong>${confPct}%</strong>
+      </div>
+    </div>
+    <div class="plate-meta-item">
+      <small>Plate finder method</small>
+      <span class="badge ${methodClass}">${PP.escapeHtml(methodLabel)}</span>
+    </div>
+  `;
 }
 
-function loadFramePreview(url, meta) {
-  const card = document.getElementById("zone-editor-card");
-  card.style.display = "block";
-  frameImg = new Image();
-  frameImg.onload = () => drawPolygonCanvas();
-  frameImg.src = url;
-  if (meta) {
-    document.getElementById("video-meta-line").textContent =
-      `Frame 1 preview (${meta.width}×${meta.height}, ${meta.fps} fps, ~${meta.duration_sec}s). Click to redraw zone corners if needed, or leave the default polygon.`;
+function renderFuzzyBox(fuzzy) {
+  currentFuzzy = fuzzy || null;
+  const box = document.getElementById("s4-fuzzy-box");
+  if (!box) return;
+  if (!fuzzy) {
+    box.innerHTML = "";
+    return;
   }
+
+  if (fuzzy.status === "auto_match" && fuzzy.matched_owner) {
+    box.innerHTML = `
+      <div class="fuzzy-card is-auto">
+        <div>
+          <strong>✓ High-confidence match (${Math.round(fuzzy.score)}%)</strong>
+          <p>${PP.escapeHtml(fuzzy.suggested_plate)} — ${PP.escapeHtml(fuzzy.matched_owner.full_name)}</p>
+        </div>
+        <span class="badge badge-free">Auto-matched</span>
+      </div>
+    `;
+    return;
+  }
+
+  if (fuzzy.status === "confirm" && fuzzy.suggested_plate) {
+    box.innerHTML = `
+      <div class="fuzzy-card is-confirm">
+        <div>
+          <strong>Did you mean ${PP.escapeHtml(fuzzy.suggested_plate.toUpperCase())}?</strong>
+          <p>Similarity score: <strong>${Math.round(fuzzy.score)}%</strong> (${PP.escapeHtml(fuzzy.engine)}) — confirmation required before creating a violation.</p>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="fuzzy-confirm-btn">Confirm</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="fuzzy-edit-btn">Edit</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("fuzzy-confirm-btn").addEventListener("click", () => {
+      const input = document.getElementById("manual-plate-input");
+      input.value = fuzzy.suggested_plate;
+      renderOwnerPreview(fuzzy.suggested_plate, { matchConfirmed: true, manualOverride: false });
+    });
+    document.getElementById("fuzzy-edit-btn").addEventListener("click", () => {
+      const input = document.getElementById("manual-plate-input");
+      input.focus();
+      input.select();
+    });
+    return;
+  }
+
+  box.innerHTML = `
+    <div class="fuzzy-card is-none">
+      <div>
+        <strong>No vehicle found in the database for this number plate</strong>
+        <p class="fuzzy-ne">यो नम्बर प्लेट डाटाबेसमा फेला परेन</p>
+        <p style="font-size:0.76rem; opacity:0.85;">Best score: ${Math.round(fuzzy.score || 0)}% — edit the plate below or draw a tighter box around the plate.</p>
+      </div>
+    </div>
+  `;
 }
 
 async function handleVideoUpload(formData, labelText) {
@@ -93,16 +153,32 @@ async function handleVideoUpload(formData, labelText) {
     }
     const data = await res.json();
     currentJob = data;
-    defaultPolygons = data.default_polygons || defaultPolygons;
-    const ztype = document.getElementById("cv-zone-type").value;
-    customPolygon = (defaultPolygons[ztype] || []).map((p) => [...p]);
+
     document.getElementById("upload-label").textContent = labelText || data.filename;
     document.getElementById("s1-desc").textContent =
       `Loaded "${data.filename}" (${data.metadata.width}×${data.metadata.height}, ~${data.metadata.duration_sec}s).`;
     setStepState(1, "done", "Done");
-    loadFramePreview(data.first_frame_url, data.metadata);
+
+    document.getElementById("zone-editor-card").style.display = "block";
+    document.getElementById("ze-preview-toggle").style.display = "none";
+    zoneEditor.setSourceKey(data.filename);
+    zoneEditor.setDefaultZones(data.default_zones || []);
+    zoneEditor.setImage(data.first_frame_url);
+    await zoneEditor.refreshPresets();
+
+    if (data.matching_preset && (data.matching_preset.zones || []).length) {
+      zoneEditor.loadZones(data.matching_preset.zones);
+      PP.toast(`Loaded saved zones "${data.matching_preset.label}" for this video!`);
+    } else {
+      zoneEditor.loadZones(data.default_zones || []);
+    }
+
+    document.getElementById("video-meta-line").textContent =
+      `Frame 1 (${data.metadata.width}×${data.metadata.height}, ${data.metadata.fps} fps, ~${data.metadata.duration_sec}s). ` +
+      `Tap/click to add corners, drag vertices to adjust, or load a saved zone preset above.`;
+
     runBtn.disabled = false;
-    note.textContent = "Ready! Adjust the zone polygon above if needed, then click Run 7-Step Pipeline.";
+    note.textContent = "Ready! Edit or add zones below, then click Run 7-Step Pipeline.";
     PP.toast("Video uploaded! Ready to analyze.");
   } catch (err) {
     setStepState(1, "warn", "Error");
@@ -115,9 +191,10 @@ async function runPipeline() {
   if (!currentJob) return;
   const runBtn = document.getElementById("run-analysis-btn");
   const zoneCode = document.getElementById("cv-zone-select").value || "Z1";
-  const zoneType = document.getElementById("cv-zone-type").value || "no_parking";
   const sampleFps = Number(document.getElementById("cv-sample-fps").value || 3);
   const minSeconds = Number(document.getElementById("cv-min-seconds").value || 2);
+  const debugOn = Boolean(document.getElementById("cv-debug-toggle").checked);
+  const activeZones = zoneEditor ? zoneEditor.getZones().filter((z) => z.visible && z.polygon.length >= 3) : [];
 
   runBtn.disabled = true;
   runBtn.textContent = "Analyzing frames...";
@@ -134,99 +211,107 @@ async function runPipeline() {
       body: JSON.stringify({
         job_id: currentJob.job_id,
         zone_code: zoneCode,
-        zone_type: zoneType,
-        polygon: customPolygon.length >= 3 ? customPolygon : null,
+        zones: activeZones,
         sample_fps: sampleFps,
         min_seconds: minSeconds,
+        debug: debugOn,
       }),
     });
     analysisData = res;
 
-    // Step 2: YOLO boxes frame
-    await sleep(350);
+    await sleep(300);
     const countsTxt = Object.entries(res.vehicle_type_counts || {})
       .map(([k, v]) => `${PP.vehicleIcon(k)} ${k}: ${v}`)
       .join(" · ");
     document.getElementById("s2-desc").innerHTML = res.detector_error
       ? `<span style="color:var(--crimson);">${PP.escapeHtml(res.detector_error)}</span>`
-      : `Sampled <strong>${res.sampled_frames} frames</strong> (~${res.sample_fps} fps). Key frame at ${res.detection_frame_time}s found <strong>${res.vehicle_count_in_key_frame}</strong> vehicle(s). ${countsTxt ? `<br/>${countsTxt}` : ""}`;
+      : `Sampled <strong>${res.sampled_frames} frames</strong> (~${res.sample_fps} fps). Key frame at ${res.detection_frame_time}s found <strong>${res.vehicle_count_in_key_frame}</strong> vehicle(s). ${countsTxt ? `<br/>${countsTxt}` : ""}` +
+        (res.debug_dir ? `<br/><small>Debug crops saved to <code>${PP.escapeHtml(res.debug_dir)}</code></small>` : "");
     const s2Media = document.getElementById("s2-media");
     if (res.detection_frame_url) {
       s2Media.style.display = "block";
       s2Media.innerHTML = `<img src="${PP.escapeHtml(res.detection_frame_url)}" alt="YOLO detections frame" class="pipeline-img" />`;
+      const prevBtn = document.getElementById("ze-preview-toggle");
+      prevBtn.style.display = "inline-flex";
+      prevBtn.textContent = "Edit zones";
+      zoneEditor.setLivePreviewImage(res.detection_frame_url);
     }
     setStepState(2, res.detector_error ? "warn" : "done", res.detector_error ? "Needs weights" : "Done");
 
-    // Step 3: Zone dwell check
-    await sleep(420);
+    await sleep(350);
+    const ztype = res.matched_zone_type || "no_parking";
     document.getElementById("s3-desc").innerHTML =
       `${PP.escapeHtml(res.zone_note)} ` +
-      `<span class="badge badge-${PP.escapeHtml(zoneType)}" style="margin-left:6px;">${PP.zoneLabel(zoneType)}</span>`;
+      `<span class="badge badge-${PP.escapeHtml(ztype)}" style="margin-left:6px;">${PP.zoneLabel(ztype)}</span>`;
     setStepState(
       3,
       res.vehicle_in_zone ? "done" : "warn",
       res.vehicle_in_zone ? `${res.offender_dwell_sec}s in zone` : "Check zone"
     );
 
-    // Step 4: OCR crop + dual-script readout + manual fallback input
-    await sleep(420);
+    await sleep(350);
     document.getElementById("s4-interactive").style.display = "block";
     const cropWrap = document.getElementById("s4-crop-wrap");
     cropWrap.innerHTML = res.plate_crop_url
-      ? `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Cropped plate" class="plate-crop-img" style="object-fit:contain;" />`
-      : `<div class="plate-crop-empty">No crop<br/>(enter plate manually)</div>`;
+      ? `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Cropped plate" class="plate-crop-img" />`
+      : `<div class="plate-crop-empty">No plate crop<br/>(draw box or type plate)</div>`;
+
+    currentPlateMeta = {
+      raw_ocr_text: res.raw_ocr_text || res.ocr_raw_text || "",
+      normalized_plate: res.ocr_plate || "",
+      confidence: res.plate_confidence || res.ocr_confidence || 0,
+      locator_method: res.locator_method || "contour",
+      script: res.ocr_script || "en",
+      crop_url: res.plate_crop_url || "",
+    };
+    renderPlateMetaCard(currentPlateMeta);
+    renderFuzzyBox(res.fuzzy_match);
+
+    if (res.offender_raw_frame_url && plateBoxSelector) {
+      plateBoxSelector.loadImage(res.offender_raw_frame_url);
+    }
+
     const input = document.getElementById("manual-plate-input");
     input.value = res.ocr_plate || "";
     const hint = document.getElementById("s4-hint");
 
-    const scriptLabel =
-      res.ocr_script === "ne"
-        ? "नेपाली (Devanagari)"
-        : res.ocr_script === "mixed"
-        ? "Mixed script"
-        : "English (Latin)";
-    const confPct = res.ocr_confidence ? `${Math.round(res.ocr_confidence * 100)}%` : "";
+    let hintHtml = "";
+    if (res.vote_info) {
+      hintHtml += `Voted across ${res.vote_info.total_observations} frame reading(s) (${res.vote_info.vote_count} agreed). `;
+    }
+    if (res.ocr_available === false) {
+      hintHtml += "EasyOCR is not installed in this environment — type the plate below or use 'Draw box around plate' to crop it. ";
+    }
+    if (res.fuzzy_match && res.fuzzy_match.status === "auto_match" && res.ocr_confident) {
+      hintHtml += `High-confidence OCR matched "${PP.escapeHtml(res.ocr_plate)}". Review and click Confirm to continue.`;
+      setStepState(4, "done", "OCR matched");
+    } else if (res.fuzzy_match && res.fuzzy_match.status === "confirm") {
+      hintHtml += `Uncertain match — click Confirm or Edit above. We never create a violation automatically on low confidence.`;
+      setStepState(4, "warn", "Needs confirm");
+    } else {
+      hintHtml += `No confident match yet — type a plate (e.g. <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>) or drag a box around the plate.`;
+      setStepState(4, "warn", "Manual check");
+    }
+
     const candChips = (res.ocr_candidates || [])
       .map(
         (c) =>
-          `<button type="button" class="dest-chip" data-cand-plate="${PP.escapeHtml(c.plate)}">${PP.escapeHtml(c.raw_text)} (${Math.round((c.confidence || 0) * 100)}%)</button>`
+          `<button type="button" class="dest-chip" data-cand-plate="${PP.escapeHtml(c.plate || c.normalized)}">${PP.escapeHtml(c.raw_text)} (${Math.round((c.confidence || 0) * 100)}%)</button>`
       )
       .join(" ");
-    const candHtml = candChips
-      ? `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="font-size:0.74rem; color:var(--ink-muted);">OCR candidates:</span>${candChips}</div>`
-      : "";
-
-    if (res.ocr_plate && res.owner_found) {
-      hint.innerHTML =
-        `Detected <strong>${PP.escapeHtml(res.ocr_raw_text || res.ocr_plate)}</strong> ` +
-        `→ normalised <code>${PP.escapeHtml(res.ocr_plate)}</code> ` +
-        `<span class="badge badge-free">${PP.escapeHtml(scriptLabel)}${confPct ? ` · ${confPct}` : ""}</span>` +
-        ` — matched a mock owner!${candHtml}`;
-      setStepState(4, "done", "OCR matched");
-      await renderOwnerPreview(res.ocr_plate);
-    } else if (res.ocr_plate) {
-      hint.innerHTML =
-        `Detected <strong>${PP.escapeHtml(res.ocr_raw_text || res.ocr_plate)}</strong> ` +
-        `→ normalised <code>${PP.escapeHtml(res.ocr_plate)}</code> ` +
-        `<span class="badge badge-info">${PP.escapeHtml(scriptLabel)}${confPct ? ` · ${confPct}` : ""}</span>. ` +
-        `Not in mock database yet — click below to check or edit it.${candHtml}`;
-      setStepState(4, "warn", "Detected · verify");
-    } else {
-      hint.innerHTML = "EasyOCR could not read a clear plate from these frames. Type a plate below — e.g. <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>.";
-      setStepState(4, "warn", "Manual entry");
-      input.focus();
+    if (candChips) {
+      hintHtml += `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="font-size:0.74rem; color:var(--ink-muted);">OCR candidates:</span>${candChips}</div>`;
     }
-
+    hint.innerHTML = hintHtml;
     hint.querySelectorAll("[data-cand-plate]").forEach((btn) => {
       btn.addEventListener("click", () => {
         input.value = btn.getAttribute("data-cand-plate");
-        renderOwnerPreview(input.value);
+        renderOwnerPreview(input.value, { matchConfirmed: true, manualOverride: true });
       });
     });
 
-    // Show initial nearest parking preview even before confirm
     renderParkingOptions(res.parking_options || [], false);
-    PP.toast("Pipeline scan finished! Confirm the plate in Step 4.");
+    PP.toast("Pipeline scan finished! Review plate in Step 4.");
   } catch (err) {
     setStepState(2, "warn", "Error");
     PP.toast(`Analysis failed: ${err.message}`);
@@ -236,40 +321,94 @@ async function runPipeline() {
   }
 }
 
-async function renderOwnerPreview(plateText) {
+async function handleManualPlateBox(box) {
+  if (!currentJob || !analysisData) return;
+  const statusEl = document.getElementById("manual-box-status");
+  statusEl.textContent = "Cropping box and running OCR across 3 preprocessed variants...";
+  try {
+    const res = await PP.api("/api/video/manual-plate", {
+      method: "POST",
+      body: JSON.stringify({
+        job_id: currentJob.job_id,
+        box,
+        frame_file: analysisData.offender_raw_frame_file || null,
+        debug: Boolean(document.getElementById("cv-debug-toggle").checked),
+      }),
+    });
+
+    if (res.plate_crop_url) {
+      document.getElementById("s4-crop-wrap").innerHTML =
+        `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Manual cropped plate" class="plate-crop-img" />`;
+    }
+    currentPlateMeta = {
+      raw_ocr_text: res.raw_ocr_text || "",
+      normalized_plate: res.normalized_plate || "",
+      confidence: res.confidence || 0,
+      locator_method: "manual",
+      script: "en",
+      crop_url: res.plate_crop_url || "",
+    };
+    renderPlateMetaCard(currentPlateMeta);
+    renderFuzzyBox(res.fuzzy_match);
+
+    if (res.normalized_plate) {
+      document.getElementById("manual-plate-input").value = res.normalized_plate;
+      statusEl.textContent = `Manual box cropped! OCR read "${res.normalized_plate}" (${Math.round((res.confidence || 0) * 100)}%).`;
+    } else {
+      statusEl.textContent = "Manual crop saved! EasyOCR couldn't read characters cleanly — please type the plate below.";
+    }
+  } catch (err) {
+    statusEl.textContent = `Manual crop error: ${err.message}`;
+    PP.toast(`Manual plate crop failed: ${err.message}`);
+  }
+}
+
+async function renderOwnerPreview(plateText, opts = { matchConfirmed: true, manualOverride: true }) {
   const plate = (plateText || "").trim();
-  if (!plate) return;
+  if (!plate) {
+    PP.toast("Enter a number plate first.");
+    return;
+  }
   const s5 = document.getElementById("s5-body");
   try {
-    const info = await PP.api(`/api/owners/lookup?plate=${encodeURIComponent(plate)}`);
-    if (info.found && info.owner) {
-      const o = info.owner;
+    const fuzzy = await PP.api(`/api/owners/match?plate=${encodeURIComponent(plate)}`);
+    renderFuzzyBox(fuzzy);
+
+    if (fuzzy.status === "confirm" && !opts.matchConfirmed) {
+      setStepState(5, "warn", "Confirm match");
+      PP.toast(`Did you mean ${fuzzy.suggested_plate}? Click Confirm or Edit.`);
+      return;
+    }
+
+    const usePlate = opts.matchConfirmed && fuzzy.suggested_plate ? fuzzy.suggested_plate : plate;
+    const owner = fuzzy.matched_owner;
+
+    if (owner && (fuzzy.status === "auto_match" || opts.matchConfirmed)) {
       s5.innerHTML = `
         <div class="owner-mini-card">
           <div>
-            <span class="vehicle-emoji">${PP.vehicleIcon(o.vehicle_type)}</span>
-            <strong>${PP.escapeHtml(o.full_name)}</strong>
-            <span class="plate-chip">${PP.escapeHtml(o.plate)}</span>
-            ${o.plate_ne ? `<span class="plate-chip ne">${PP.escapeHtml(o.plate_ne)}</span>` : ""}
+            <span class="vehicle-emoji">${PP.vehicleIcon(owner.vehicle_type)}</span>
+            <strong>${PP.escapeHtml(owner.full_name)}</strong>
+            <span class="plate-chip">${PP.escapeHtml(owner.plate)}</span>
+            ${owner.plate_ne ? `<span class="plate-chip ne">${PP.escapeHtml(owner.plate_ne)}</span>` : ""}
+            <span class="badge badge-free" style="margin-left:6px;">${Math.round(fuzzy.score)}% match</span>
           </div>
           <div style="font-size:0.84rem; color:var(--ink-soft); margin-top:6px;">
-            Phone (mock): <strong>${PP.escapeHtml(o.phone)}</strong> ·
-            Type: <strong>${PP.escapeHtml(o.vehicle_type)}</strong> ·
-            Prior approved: <strong>${info.repeat_count}</strong> ·
-            Normalized key: <code>${PP.escapeHtml(info.plate_key)}</code>
+            Phone (mock): <strong>${PP.escapeHtml(owner.phone)}</strong> ·
+            Type: <strong>${PP.escapeHtml(owner.vehicle_type)}</strong> ·
+            Prior approved: <strong>${fuzzy.repeat_count}</strong> ·
+            Normalized key: <code>${PP.escapeHtml(fuzzy.normalized_plate)}</code>
           </div>
         </div>
       `;
       setStepState(5, "done", "Owner found");
     } else {
-      const msgEn = info.message_en || "No vehicle found in the database for this number plate";
-      const msgNe = info.message_ne || "यो नम्बर प्लेट डाटाबेसमा फेला परेन";
       s5.innerHTML = `
         <div class="not-found-banner">
           <div>
-            <strong>${PP.escapeHtml(msgEn)}</strong>
-            <div class="ne-sub">${PP.escapeHtml(msgNe)}</div>
-            <div class="hint-line">Searched key: <code>${PP.escapeHtml(info.plate_key || plate)}</code> · No violation was created.</div>
+            <strong>${PP.escapeHtml(fuzzy.message_en || "No vehicle found in the database for this number plate")}</strong>
+            <div class="ne-sub">${PP.escapeHtml(fuzzy.message_ne || "यो नम्बर प्लेट डाटाबेसमा फेला परेन")}</div>
+            <div class="hint-line">Searched key: <code>${PP.escapeHtml(fuzzy.normalized_plate || plate)}</code> · No violation was created.</div>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="edit-plate-retry-btn">
             Edit plate and retry
@@ -294,17 +433,18 @@ async function renderOwnerPreview(plateText) {
       setStepState(7, "waiting", "Not saved");
       return;
     }
-    setStepState(4, "done", "Plate set");
-    await confirmAndSend(plate);
+
+    setStepState(4, "done", "Confirmed");
+    await confirmAndSend(usePlate, opts);
   } catch (err) {
     PP.toast(`Lookup error: ${err.message}`);
   }
 }
 
-async function confirmAndSend(plate) {
+async function confirmAndSend(plate, opts = { matchConfirmed: true, manualOverride: true }) {
   if (!currentJob || !analysisData) return;
   const zoneCode = document.getElementById("cv-zone-select").value || "Z1";
-  const zoneType = document.getElementById("cv-zone-type").value || "no_parking";
+  const zoneType = analysisData.matched_zone_type || "no_parking";
 
   setStepState(6, "active", "Sending...");
   try {
@@ -316,12 +456,14 @@ async function confirmAndSend(plate) {
         zone_code: zoneCode,
         zone_type: zoneType,
         photo_url: analysisData.evidence_photo_url || analysisData.detection_frame_url || null,
-        note: `Check a Video pipeline (${analysisData.zone_note})`,
+        note: `Check a Video pipeline (${analysisData.zone_note}; locator=${currentPlateMeta.locator_method}, conf=${Math.round((currentPlateMeta.confidence || 0) * 100)}%)`,
+        ocr_confidence: currentPlateMeta.confidence || 0,
+        match_confirmed: Boolean(opts.matchConfirmed),
+        manual_override: Boolean(opts.manualOverride),
       }),
     });
-    await sleep(300);
+    await sleep(250);
 
-    // Step 6: Telegram or SMS preview card
     const sent = res.telegram_sent;
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
     document.getElementById("s6-body").innerHTML = `
@@ -346,8 +488,7 @@ async function confirmAndSend(plate) {
     `;
     setStepState(6, "done", sent ? "Telegram sent" : "SMS preview");
 
-    // Step 7: Parking options + saved to Officer Dashboard
-    await sleep(300);
+    await sleep(250);
     renderParkingOptions(res.parking_options || [], true, res.violation);
     setStepState(7, "done", `Saved #${res.violation.id}`);
     PP.toast(
@@ -356,8 +497,8 @@ async function confirmAndSend(plate) {
         : `Violation #${res.violation.id} sent to Officer Dashboard!`
     );
   } catch (err) {
-    setStepState(6, "warn", "Error");
-    PP.toast(`Confirm failed: ${err.message}`);
+    setStepState(6, "warn", "Blocked");
+    PP.toast(err.message);
   }
 }
 
@@ -379,35 +520,89 @@ function renderParkingOptions(spots, saved, violation) {
     )
     .join("");
 
-  const savedBanner = saved && violation
-    ? `<div class="saved-banner">
-         <strong>✓ Saved to Officer Dashboard as #${violation.id}</strong> (with photo proof &amp; repeat count ${violation.current_repeat_count}).
-         <a class="btn btn-primary btn-sm" href="officer.html">Open Officer Dashboard →</a>
-       </div>`
-    : "";
+  const savedBanner =
+    saved && violation
+      ? `<div class="saved-banner">
+           <strong>✓ Saved to Officer Dashboard as #${violation.id}</strong> (with photo proof &amp; repeat count ${violation.current_repeat_count}).
+           <a class="btn btn-primary btn-sm" href="officer.html">Open Officer Dashboard →</a>
+         </div>`
+      : "";
 
   s7.innerHTML = `<div class="mini-parking-grid">${cards || "<p class='step-desc'>No spots found.</p>"}</div>${savedBanner}`;
 }
 
 async function initCheckVideo() {
+  zoneEditor = new window.ParkZoneEditor({
+    canvas: document.getElementById("zone-canvas"),
+    sideListEl: document.getElementById("ze-side-list"),
+    presetSelectEl: document.getElementById("ze-preset-select"),
+    nameInputEl: document.getElementById("ze-name-input"),
+    minutesInputEl: document.getElementById("ze-minutes-input"),
+    typeBtnContainer: document.getElementById("ze-type-picker"),
+    onToast: (msg) => PP.toast(msg),
+  });
+
+  document.getElementById("ze-new-btn").addEventListener("click", () => zoneEditor.addNewZone("no_parking"));
+  document.getElementById("ze-close-btn").addEventListener("click", () => zoneEditor.closeSelectedShape());
+  document.getElementById("ze-undo-btn").addEventListener("click", () => zoneEditor.undoPoint());
+  document.getElementById("ze-clear-btn").addEventListener("click", () => zoneEditor.clearSelected());
+  document.getElementById("ze-default-btn").addEventListener("click", () => zoneEditor.useDefaultZones());
+
+  document.getElementById("ze-type-picker").querySelectorAll("[data-zone-type-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      zoneEditor.setSelectedType(btn.getAttribute("data-zone-type-btn"));
+    });
+  });
+
+  document.getElementById("ze-preset-select").addEventListener("change", (e) => {
+    if (e.target.value) {
+      zoneEditor.loadPresetById(e.target.value);
+    }
+  });
+
+  document.getElementById("ze-save-btn").addEventListener("click", async () => {
+    const labelInput = document.getElementById("ze-save-label");
+    try {
+      await zoneEditor.saveCurrentPreset(labelInput.value || (currentJob ? currentJob.filename : "Custom Zone"));
+      labelInput.value = "";
+    } catch (err) {
+      PP.toast(`Save failed: ${err.message}`);
+    }
+  });
+
+  const prevToggle = document.getElementById("ze-preview-toggle");
+  prevToggle.addEventListener("click", () => {
+    const next = !zoneEditor.showingLivePreview;
+    zoneEditor.setShowLivePreview(next);
+    prevToggle.textContent = next ? "Edit zones" : "Live preview";
+  });
+
+  plateBoxSelector = new window.PlateBoxSelector(
+    document.getElementById("manual-plate-canvas"),
+    handleManualPlateBox
+  );
+  document.getElementById("toggle-manual-box-btn").addEventListener("click", () => {
+    const panel = document.getElementById("manual-box-panel");
+    const show = panel.style.display === "none";
+    panel.style.display = show ? "block" : "none";
+    if (show && analysisData && analysisData.offender_raw_frame_url) {
+      plateBoxSelector.loadImage(analysisData.offender_raw_frame_url);
+    }
+  });
+  document.getElementById("close-manual-box-btn").addEventListener("click", () => {
+    document.getElementById("manual-box-panel").style.display = "none";
+  });
+
   try {
     const [zones, samplesData] = await Promise.all([
       PP.api("/api/zones"),
       PP.api("/api/video/samples"),
     ]);
-    defaultPolygons = samplesData.default_polygons || {};
+    zoneEditor.setDefaultZones(samplesData.default_zones || []);
     const zSel = document.getElementById("cv-zone-select");
     zSel.innerHTML = zones
       .map((z) => `<option value="${PP.escapeHtml(z.code)}">${PP.escapeHtml(z.code)} · ${PP.escapeHtml(z.name)} (${z.zone_type})</option>`)
       .join("");
-    zSel.addEventListener("change", () => {
-      const found = zones.find((z) => z.code === zSel.value);
-      if (found) {
-        document.getElementById("cv-zone-type").value = found.zone_type;
-        customPolygon = (defaultPolygons[found.zone_type] || []).map((p) => [...p]);
-        drawPolygonCanvas();
-      }
-    });
 
     const sSel = document.getElementById("sample-video-select");
     if (samplesData.samples && samplesData.samples.length) {
@@ -422,7 +617,6 @@ async function initCheckVideo() {
     console.error(err);
   }
 
-  // File upload input + drag/drop
   const fileInput = document.getElementById("video-file-input");
   const drop = document.getElementById("upload-drop");
   fileInput.addEventListener("change", () => {
@@ -448,7 +642,6 @@ async function initCheckVideo() {
     }
   });
 
-  // Load sample video
   document.getElementById("load-sample-btn").addEventListener("click", () => {
     const sample = document.getElementById("sample-video-select").value;
     if (!sample) return;
@@ -457,41 +650,15 @@ async function initCheckVideo() {
     handleVideoUpload(fd, sample);
   });
 
-  // Optional zone polygon click editor
-  const canvas = document.getElementById("zone-canvas");
-  canvas.addEventListener("click", (e) => {
-    if (!frameImg) return;
-    const rect = canvas.getBoundingClientRect();
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    customPolygon.push([Number(nx.toFixed(4)), Number(ny.toFixed(4))]);
-    drawPolygonCanvas();
-  });
-  document.getElementById("poly-undo-btn").addEventListener("click", () => {
-    customPolygon.pop();
-    drawPolygonCanvas();
-  });
-  document.getElementById("poly-reset-btn").addEventListener("click", () => {
-    const ztype = document.getElementById("cv-zone-type").value;
-    customPolygon = (defaultPolygons[ztype] || []).map((p) => [...p]);
-    drawPolygonCanvas();
-  });
-  document.getElementById("cv-zone-type").addEventListener("change", (e) => {
-    customPolygon = (defaultPolygons[e.target.value] || []).map((p) => [...p]);
-    drawPolygonCanvas();
-  });
-
-  // Run pipeline
   document.getElementById("run-analysis-btn").addEventListener("click", runPipeline);
 
-  // Step 4 manual plate confirmation
   document.getElementById("lookup-plate-btn").addEventListener("click", () => {
     const plate = document.getElementById("manual-plate-input").value;
-    renderOwnerPreview(plate);
+    renderOwnerPreview(plate, { matchConfirmed: true, manualOverride: true });
   });
   document.getElementById("fill-demo-plate-btn").addEventListener("click", () => {
     document.getElementById("manual-plate-input").value = "बा १ प २३४५";
-    renderOwnerPreview("बा १ प २३४५");
+    renderOwnerPreview("बा १ प २३४५", { matchConfirmed: true, manualOverride: true });
   });
 }
 

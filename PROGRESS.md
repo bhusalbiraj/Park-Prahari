@@ -75,7 +75,7 @@ Optional user setup: add `TELEGRAM_BOT_TOKEN` in `.env`, drop a sample street vi
 
 ### Round 4: Staged plate pipeline & multi-zone editor
 - [x] **Part A — Modular plate reading pipeline** — split into `vehicle_detector.py` (YOLO + tracking), `plate_locator.py` (`plate.pt` -> contour -> manual), `plate_preprocess.py` (padding, grayscale, >=300px, CLAHE, denoise, adaptive threshold, deskew), `plate_ocr_engine.py` (EasyOCR `['en','ne']`, A-Z/0-9 English allowlist), `plate_voter.py` (confidence-weighted multi-frame voting), `debug_utils.py` (`debug/` output), improved `normalise_plate()` with position-aware OCR fixes, fuzzy DB matching (`backend/services/plate_match.py`), `/api/owners/match`, `/api/video/manual-plate`, and safety guard blocking unconfirmed low-confidence violations.
-- [ ] **Part B — Multi-zone drawing tool & live preview**
+- [x] **Part B — Multi-zone drawing tool & live preview** — built touch-friendly `frontend/js/zone-editor.js` (click/tap to add points, drag points, undo, clear, close shape, semi-transparent red/orange fills), zone type picker (`No Parking` red / `Footpath Blocked` orange), name & minutes-allowed settings, multi-zone side panel (rename/edit/hide/delete), saved zone presets (`GET/POST/DELETE /api/video/zone-presets` -> `data/saved_zones.json`), "Load saved zone" dropdown, "Use default zone" button, bottom-centre wheel point zone checks, and live preview toggle with zone-coloured vehicle boxes & countdown labels.
 - [ ] **Part C — Plate tests, evaluate.py & sample folder**
 - [ ] **Part D — Training guide & helper script**
 

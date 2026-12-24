@@ -1702,3 +1702,321 @@ th {
     height: 180px;
   }
 }
+
+/* Part A: Plate details grid, confidence bar, fuzzy match box, manual box panel */
+.ocr-crop-col {
+  width: 220px;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.plate-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.plate-meta-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.plate-meta-item small {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.conf-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.conf-bar {
+  flex: 1;
+  height: 8px;
+  background: var(--surface-alt);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.conf-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.conf-bar span.is-high { background: var(--emerald); }
+.conf-bar span.is-mid { background: var(--gold); }
+.conf-bar span.is-low { background: var(--crimson); }
+
+.fuzzy-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.fuzzy-card p {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.fuzzy-card.is-auto {
+  background: var(--emerald-soft);
+  border-color: #9dd4ba;
+}
+
+.fuzzy-card.is-confirm {
+  background: var(--gold-soft);
+  border-color: #e7c067;
+  border-left: 4px solid var(--gold);
+}
+
+.fuzzy-card.is-none {
+  background: var(--crimson-soft);
+  border-color: #e3a7b2;
+  border-left: 4px solid var(--crimson);
+}
+
+.fuzzy-ne {
+  font-family: 'Noto Sans Devanagari', 'Poppins', sans-serif;
+  font-weight: 600;
+  color: var(--crimson) !important;
+}
+
+.manual-box-panel {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 2px dashed var(--gold);
+  background: #fffdf8;
+}
+
+/* Part B: Multi-zone interactive drawing editor */
+.ze-preset-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ze-preset-bar select {
+  min-width: 170px;
+  font-size: 0.82rem;
+  padding: 6px 10px;
+}
+
+.ze-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.ze-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.ze-canvas-wrap {
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border);
+  background: #0d1624;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.ze-canvas-wrap canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.ze-side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ze-controls-box,
+.ze-list-box,
+.ze-save-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.ze-section-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--himal);
+  margin-bottom: 8px;
+}
+
+.ze-type-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ze-type-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ze-type-btn.is-no-parking.is-active {
+  border-color: #c92a2a;
+  background: #fdecec;
+  color: #9b1c1c;
+}
+
+.ze-type-btn.is-footpath.is-active {
+  border-color: #e86c00;
+  background: #fff1e0;
+  color: #a84900;
+}
+
+.ze-side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.ze-empty {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 12px 6px;
+}
+
+.ze-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ze-item.is-selected {
+  border-color: var(--himal);
+  background: var(--himal-soft);
+}
+
+.ze-item.is-hidden {
+  opacity: 0.52;
+}
+
+.ze-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ze-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ze-icon {
+  font-size: 0.95rem;
+  flex-shrink: 0;
+}
+
+.ze-meta {
+  min-width: 0;
+}
+
+.ze-meta strong {
+  display: block;
+  font-size: 0.83rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ze-meta small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.ze-actions {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.ze-icon-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 5px;
+  border-radius: 6px;
+  font-size: 0.84rem;
+}
+
+.ze-icon-btn:hover {
+  background: rgba(20, 58, 107, 0.08);
+}
+
+.ze-icon-btn.is-danger:hover {
+  background: var(--crimson-soft);
+}
+
+@media (max-width: 960px) {
+  .ze-workspace {
+    grid-template-columns: 1fr;
+  }
+  .ze-type-btn {
+    padding: 11px 10px;
+  }
+  .ze-toolbar .btn {
+    min-height: 38px;
+  }
+}

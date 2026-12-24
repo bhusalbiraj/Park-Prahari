@@ -76,18 +76,11 @@
       </div>
 
       <div>
-        <div class="card-title"><span>2. Zone &amp; sampling settings</span></div>
+        <div class="card-title"><span>2. Run &amp; sampling settings</span></div>
         <div class="form-grid">
           <label class="field">
             Location (Kathmandu zone)
             <select id="cv-zone-select"></select>
-          </label>
-          <label class="field">
-            Zone mode
-            <select id="cv-zone-type">
-              <option value="no_parking">No-Parking (नो-पार्किङ)</option>
-              <option value="footpath">Footpath Blocked (पैदल मार्ग अवरुद्ध)</option>
-            </select>
           </label>
           <label class="field">
             Sample rate (frames/sec)
@@ -102,29 +95,94 @@
             Min time in zone (sec)
             <input type="number" id="cv-min-seconds" value="2" min="0" max="60" step="1" />
           </label>
+          <label class="field" style="justify-content:flex-end;">
+            <span style="display:flex; align-items:center; gap:7px; padding:8px 0;">
+              <input type="checkbox" id="cv-debug-toggle" />
+              <span>Save debug crops (<code>debug/</code>)</span>
+            </span>
+          </label>
         </div>
         <button type="button" class="btn btn-primary" id="run-analysis-btn" style="width:100%;" disabled>
           Run 7-Step Pipeline
         </button>
         <p style="margin:8px 0 0; font-size:0.78rem; color:var(--ink-muted);" id="cv-status-note">
-          Upload a video first to preview frame 1 and optionally adjust the zone polygon.
+          Upload a video first to draw no-parking or footpath zones on frame 1.
         </p>
       </div>
     </section>
 
-    <!-- Optional interactive zone polygon editor on frame 0 -->
+    <!-- Part B: Proper Multi-Zone Drawing Tool on Frame 1 -->
     <section class="card" id="zone-editor-card" style="display:none; margin-bottom:22px;">
-      <div class="card-title">
-        <span>Optional: Click on frame 1 to adjust the zone polygon</span>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" id="poly-undo-btn">Undo point</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="poly-reset-btn">Use default zone</button>
+      <div class="card-title" style="align-items:flex-start; gap:12px;">
+        <div>
+          <span>No-Parking &amp; Footpath Zone Editor</span>
+          <div style="font-size:0.78rem; font-weight:400; color:var(--ink-muted); margin-top:2px;">
+            Tap/click to add corners · Drag points to adjust · Bottom-centre of each vehicle (wheels) decides if it is inside a zone.
+          </div>
+        </div>
+        <div class="ze-preset-bar">
+          <select id="ze-preset-select" aria-label="Load saved zone preset">
+            <option value="">Load saved zone...</option>
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" id="ze-default-btn">Use default zone</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="ze-preview-toggle" style="display:none;">Live preview</button>
         </div>
       </div>
-      <div class="canvas-wrap">
-        <canvas id="zone-canvas"></canvas>
+
+      <div class="ze-workspace">
+        <!-- Left: Interactive Canvas + Toolbar -->
+        <div class="ze-canvas-col">
+          <div class="ze-toolbar">
+            <button type="button" class="btn btn-primary btn-sm" id="ze-new-btn">+ New zone</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="ze-close-btn">Close shape</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="ze-undo-btn">Undo</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="ze-clear-btn">Clear</button>
+          </div>
+          <div class="canvas-wrap ze-canvas-wrap">
+            <canvas id="zone-canvas"></canvas>
+          </div>
+          <p style="margin:8px 0 0; font-size:0.78rem; color:var(--ink-muted);" id="video-meta-line"></p>
+        </div>
+
+        <!-- Right: Selected zone controls + saved zones side panel -->
+        <aside class="ze-side-panel">
+          <div class="ze-controls-box">
+            <div class="ze-section-title">Selected Zone Settings</div>
+
+            <div class="ze-type-picker" id="ze-type-picker">
+              <button type="button" class="ze-type-btn is-no-parking is-active" data-zone-type-btn="no_parking">
+                <span>🚫</span> No Parking
+              </button>
+              <button type="button" class="ze-type-btn is-footpath" data-zone-type-btn="footpath">
+                <span>🚶</span> Footpath Blocked
+              </button>
+            </div>
+
+            <label class="field" style="margin-top:10px;">
+              Zone name
+              <input type="text" id="ze-name-input" placeholder="e.g. New Road Gate Curb" />
+            </label>
+
+            <label class="field" style="margin-top:8px;">
+              Minutes allowed before warning
+              <input type="number" id="ze-minutes-input" min="0" max="60" step="0.5" value="1" />
+            </label>
+          </div>
+
+          <div class="ze-list-box">
+            <div class="ze-section-title">Zones on this Video</div>
+            <div id="ze-side-list" class="ze-side-list"></div>
+          </div>
+
+          <div class="ze-save-box">
+            <div class="ze-section-title">Save for Next Time</div>
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="ze-save-label" placeholder="Preset name (e.g. Cam 1 Morning)" style="flex:1; min-width:0;" />
+              <button type="button" class="btn btn-primary btn-sm" id="ze-save-btn">Save</button>
+            </div>
+          </div>
+        </aside>
       </div>
-      <p style="margin:8px 0 0; font-size:0.8rem; color:var(--ink-muted);" id="video-meta-line"></p>
     </section>
 
     <!-- Animated 7-step Pipeline -->
@@ -146,10 +204,10 @@
         <div class="step-badge">2</div>
         <div class="step-body">
           <div class="step-head">
-            <h3>YOLO detects vehicles</h3>
+            <h3>YOLO detects &amp; tracks vehicles</h3>
             <span class="step-state">Waiting</span>
           </div>
-          <p class="step-desc" id="s2-desc">Pretrained YOLOv8n samples 2–5 frames/sec and highlights bikes, scooters, cars, buses &amp; trucks.</p>
+          <p class="step-desc" id="s2-desc">Pretrained YOLOv8 tracks cars, bikes/scooters, buses &amp; trucks across frames and colours vehicles inside a zone with live countdown labels.</p>
           <div class="step-media" id="s2-media" style="display:none;"></div>
         </div>
       </div>
@@ -162,7 +220,7 @@
             <h3>Vehicle inside no-parking / footpath zone</h3>
             <span class="step-state">Waiting</span>
           </div>
-          <p class="step-desc" id="s3-desc">Checks how many seconds each vehicle stays inside the selected polygon.</p>
+          <p class="step-desc" id="s3-desc">Checks each vehicle's bottom-centre (wheel) point against every visible zone polygon.</p>
         </div>
       </div>
 
@@ -171,24 +229,48 @@
         <div class="step-badge">4</div>
         <div class="step-body">
           <div class="step-head">
-            <h3>EasyOCR reads the number plate</h3>
+            <h3>Plate reading (Model → Contour → Manual) &amp; confidence</h3>
             <span class="step-state">Waiting</span>
           </div>
-          <p class="step-desc" id="s4-desc">Crops the lower plate region. If OCR is unsure or not found, type a Nepali or Latin plate below.</p>
+          <p class="step-desc" id="s4-desc">Crops &amp; cleans the plate (grayscale, upscale, CLAHE, denoise, adaptive threshold, deskew), runs EasyOCR (EN + NE), and votes across frames. Nepali plate reading is imperfect — always verify below.</p>
           <div id="s4-interactive" style="display:none; margin-top:12px;">
             <div class="ocr-row">
-              <div id="s4-crop-wrap"></div>
-              <div style="flex:1; min-width:230px;">
-                <label class="field">
+              <div class="ocr-crop-col">
+                <div id="s4-crop-wrap"></div>
+                <button type="button" class="btn btn-secondary btn-sm" id="toggle-manual-box-btn" style="width:100%; margin-top:8px;">
+                  Draw box around plate
+                </button>
+              </div>
+              <div style="flex:1; min-width:250px;">
+                <div class="plate-meta-grid" id="s4-plate-meta"></div>
+
+                <!-- 3-tier fuzzy database match alert -->
+                <div id="s4-fuzzy-box" style="margin-top:10px;"></div>
+
+                <label class="field" style="margin-top:10px;">
                   Number plate (supports <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>)
                   <input type="text" id="manual-plate-input" placeholder="e.g. Ba 1 Pa 2345 or बा १ प २३४५" />
                 </label>
                 <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-primary btn-sm" id="lookup-plate-btn">Look up owner &amp; continue</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="lookup-plate-btn">Confirm plate &amp; continue</button>
                   <button type="button" class="btn btn-secondary btn-sm" id="fill-demo-plate-btn">Use demo bike plate</button>
                 </div>
                 <p id="s4-hint" style="margin:6px 0 0; font-size:0.78rem; color:var(--ink-muted);"></p>
               </div>
+            </div>
+
+            <!-- Stage 2(c): Manual drag-box selector on offender frame -->
+            <div id="manual-box-panel" class="manual-box-panel" style="display:none;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                <strong>Drag a box around the number plate on the frame</strong>
+                <button type="button" class="btn btn-secondary btn-sm" id="close-manual-box-btn">Close</button>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="manual-plate-canvas"></canvas>
+              </div>
+              <p id="manual-box-status" style="margin:6px 0 0; font-size:0.78rem; color:var(--ink-muted);">
+                Click/tap and drag over the plate. We'll crop it, preprocess 3 variants, run OCR, and fuzzy-match.
+              </p>
             </div>
           </div>
         </div>
@@ -202,7 +284,7 @@
             <h3>Owner found in mock database</h3>
             <span class="step-state">Waiting</span>
           </div>
-          <div id="s5-body"><p class="step-desc">Normalized lookup matches Devanagari and Latin embossed plates.</p></div>
+          <div id="s5-body"><p class="step-desc">Fuzzy + normalized lookup matches Devanagari, Latin embossed, and minor OCR typos.</p></div>
         </div>
       </div>
 
@@ -238,6 +320,8 @@
 
   <script src="js/i18n.js"></script>
   <script src="js/common.js"></script>
+  <script src="js/zone-editor.js"></script>
+  <script src="js/plate-box.js"></script>
   <script src="js/check-video.js"></script>
 </body>
 </html>
