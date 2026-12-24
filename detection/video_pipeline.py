@@ -368,11 +368,15 @@ def analyze_video_pipeline(
         track_plate_cands[offender_det.track_id] = top_locs
 
         for q_score, fidx, _tsec, _sd, _sf, loc in top_locs:
-            res = read_plate_from_location(
-                loc,
-                debug_writer=debug_writer,
-                debug_label=f"t{offender_det.track_id}_f{fidx}",
-            )
+            try:
+                res = read_plate_from_location(
+                    loc,
+                    debug_writer=debug_writer,
+                    debug_label=f"t{offender_det.track_id}_f{fidx}",
+                )
+            except Exception as exc:
+                print(f"[PLATE] Frame OCR skipped ({exc}).")
+                continue
             if res.ocr_method == "ocr" and res.normalized_plate:
                 voter.add_reading(
                     offender_det.track_id,
@@ -380,6 +384,7 @@ def analyze_video_pipeline(
                     res.confidence,
                     method=res.locator_method,
                     variant=res.best_variant,
+                    frame_quality=q_score,
                 )
             prev = best_plate_result.get(offender_det.track_id)
             if prev is None or (res.confidence, q_score) > (prev.confidence, prev.locator_confidence):
@@ -409,7 +414,9 @@ def analyze_video_pipeline(
             vote_info = {
                 "vote_count": voted.vote_count,
                 "total_observations": voted.total_observations,
+                "char_consensus": voted.char_consensus,
                 "tallies": voted.all_tallies,
+                "top_frames_ocr": len(top_locs),
             }
         elif plate_res.ocr_method == "ocr" and plate_res.normalized_plate:
             ocr_plate = plate_res.normalized_plate
