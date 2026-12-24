@@ -108,7 +108,9 @@ def evaluate_folder(
     total_sim = 0.0
     total_ms = 0.0
     mistake_counter: Counter[str] = Counter()
-    group_stats: dict[str, list[int]] = {}
+    locator_counter: Counter[str] = Counter()
+    group_stats: dict[str, list[float]] = {}
+    script_stats: dict[str, dict[str, float]] = {}
     results = []
 
     for row in rows:
@@ -136,11 +138,10 @@ def evaluate_folder(
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         total_ms += elapsed_ms
 
-        if found and res.normalized_plate:
+        locator_counter[loc.method if run_locator else "pre_cropped"] += 1
+        found_flag = bool(found and (res.normalized_plate if not run_locator else True))
+        if found_flag:
             plate_found_count += 1
-        elif found and not run_locator:
-            # In pre-cropped mode, "plate found" means detector/OCR actually produced non-empty text
-            pass
 
         true_norm = normalise_plate(row["true_plate"])
         pred_norm = res.normalized_plate
@@ -157,6 +158,7 @@ def evaluate_folder(
 
         # Final database match (auto_match >90 vs rescued confirm >=70)
         db_status = "none"
+        db_auto = False
         db_ok = False
         if db_records and pred_norm:
             fm = match_plate_against_records(pred_norm, db_records)
@@ -166,10 +168,23 @@ def evaluate_folder(
                 if fm["status"] == "auto_match":
                     db_auto_matches += 1
                     db_rescued_matches += 1
+                    db_auto = True
                     db_ok = True
                 elif fm["status"] == "confirm":
                     db_rescued_matches += 1
                     db_ok = True
+
+        s_key = row["script"] or "unknown"
+        ss = script_stats.setdefault(
+            s_key,
+            {"total": 0, "found": 0, "exact": 0, "sim_sum": 0.0, "db_auto": 0, "db_ok": 0},
+        )
+        ss["total"] += 1
+        ss["found"] += 1 if found_flag else 0
+        ss["exact"] += 1 if is_exact else 0
+        ss["sim_sum"] += sim
+        ss["db_auto"] += 1 if db_auto else 0
+        ss["db_ok"] += 1 if db_ok else 0
 
         if row["script"] or row["layout"]:
             gkey = f"{row['script'] or '?'}_{row['layout'] or '?'}"
@@ -212,16 +227,31 @@ def evaluate_folder(
 
     print("-" * 82)
     print(f"Evaluated images       : {evaluated}")
-    print(f"Plate found (non-empty): {plate_found_count}/{evaluated} ({found_pct:.1f}%)")
+    print(f"Plate found            : {plate_found_count}/{evaluated} ({found_pct:.1f}%)")
     print(f"Exact plate match      : {exact_matches}/{evaluated} ({exact_pct:.1f}%)")
     print(f"Avg characters correct : {avg_sim:.1f}%")
     print(f"Final DB auto-match    : {db_auto_matches}/{evaluated} ({db_auto_pct:.1f}%)")
     print(f"Final DB auto+confirm  : {db_rescued_matches}/{evaluated} ({db_rescued_pct:.1f}%)")
     print(f"Avg time / image       : {avg_ms:.0f} ms")
+    if locator_counter:
+        print(f"Locator methods        : {dict(locator_counter)}")
+    if script_stats:
+        print("Breakdown by script (Latin vs Devanagari — synthetic results are optimistic):")
+        for skey, ss in sorted(script_stats.items()):
+            tot = max(1, int(ss["total"]))
+            label = "Latin (en)" if skey == "en" else ("Devanagari (ne)" if skey == "ne" else skey)
+            print(
+                f"  {label:16s}: found={int(ss['found'])}/{tot} ({ss['found']/tot*100:.1f}%), "
+                f"exact={int(ss['exact'])}/{tot} ({ss['exact']/tot*100:.1f}%), "
+                f"char_acc={ss['sim_sum']/tot:.1f}%, "
+                f"db_auto={int(ss['db_auto'])}/{tot} ({ss['db_auto']/tot*100:.1f}%), "
+                f"db_ok={int(ss['db_ok'])}/{tot} ({ss['db_ok']/tot*100:.1f}%)"
+            )
     if group_stats:
         print("Breakdown by script_layout:")
         for gkey, (tot, ex, dbok) in sorted(group_stats.items()):
-            print(f"  {gkey:12s}: exact={ex}/{tot} ({ex/tot*100:.0f}%), db_ok={dbok}/{tot} ({dbok/tot*100:.0f}%)")
+            tot_i = max(1, int(tot))
+            print(f"  {gkey:12s}: exact={int(ex)}/{tot_i} ({ex/tot_i*100:.0f}%), db_ok={int(dbok)}/{tot_i} ({dbok/tot_i*100:.0f}%)")
     if mistake_counter:
         print("Most common mistakes:")
         for mistake, count in mistake_counter.most_common(8):
