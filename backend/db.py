@@ -2,6 +2,7 @@
 
 All records stored here are mock data for the hackathon prototype.
 """
+# hi. i am new contributor
 
 from __future__ import annotations
 
