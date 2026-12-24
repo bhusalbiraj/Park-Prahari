@@ -1,0 +1,126 @@
+"""Stage 3: Preprocessing plate crops before OCR.
+
+Produces 3 complementary image variants:
+  1. `clahe_gray`      — padded, grayscale, upscaled >=300px wide, deskewed, CLAHE contrast
+  2. `denoised_sharp`  — denoised and mildly sharpened grayscale for blurry frames
+  3. `adaptive_thresh` — adaptive thresholded binary image for harsh shadows/glare
+"""
+
+from __future__ import annotations
+
+import cv2
+import numpy as np
+
+
+def pad_plate_crop(crop: np.ndarray, pad_ratio: float = 0.08) -> np.ndarray:
+    """Add small border padding so characters near edges aren't clipped by OCR."""
+    if crop is None or crop.size == 0:
+        return np.empty((0, 0), dtype=np.uint8)
+    h, w = crop.shape[:2]
+    py = max(4, int(round(h * pad_ratio)))
+    px = max(6, int(round(w * pad_ratio)))
+    return cv2.copyMakeBorder(crop, py, py, px, px, cv2.BORDER_REPLICATE)
+
+
+def to_grayscale(image: np.ndarray) -> np.ndarray:
+    if image.ndim == 2:
+        return image.copy()
+    return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+
+def upscale_min_width(gray: np.ndarray, min_width: int = 300) -> np.ndarray:
+    """Upscale small plate crops smoothly using cubic interpolation."""
+    h, w = gray.shape[:2]
+    if w >= min_width or w <= 0 or h <= 0:
+        return gray
+    scale = float(min_width) / float(w)
+    new_w = max(min_width, int(round(w * scale)))
+    new_h = max(1, int(round(h * scale)))
+    return cv2.resize(gray, (new_w, new_h), interpolation=cv2.INTER_CUBIC)
+
+
+def estimate_skew_angle(gray: np.ndarray, max_angle: float = 20.0) -> float:
+    """Estimate plate tilt angle in degrees using Hough line segments."""
+    edges = cv2.Canny(gray, 50, 150, apertureSize=3)
+    lines = cv2.HoughLinesP(
+        edges,
+        1,
+        np.pi / 180.0,
+        threshold=40,
+        minLineLength=max(20, int(gray.shape[1] * 0.25)),
+        maxLineGap=10,
+    )
+    angles: list[float] = []
+    if lines is not None:
+        for line in lines:
+            x1, y1, x2, y2 = line[0]
+            if x2 == x1:
+                continue
+            angle = float(np.degrees(np.arctan2(y2 - y1, x2 - x1)))
+            if -max_angle <= angle <= max_angle:
+                angles.append(angle)
+    if not angles:
+        return 0.0
+    return float(np.median(angles))
+
+
+def deskew_plate(gray: np.ndarray, min_angle: float = 1.5, max_angle: float = 20.0) -> tuple[np.ndarray, float]:
+    """Rotate a tilted plate back to horizontal when skew exceeds `min_angle`."""
+    angle = estimate_skew_angle(gray, max_angle=max_angle)
+    if abs(angle) < min_angle:
+        return gray, 0.0
+    h, w = gray.shape[:2]
+    center = (w / 2.0, h / 2.0)
+    mat = cv2.getRotationMatrix2D(center, angle, 1.0)
+    rotated = cv2.warpAffine(
+        gray,
+        mat,
+        (w, h),
+        flags=cv2.INTER_CUBIC,
+        borderMode=cv2.BORDER_REPLICATE,
+    )
+    return rotated, round(angle, 2)
+
+
+def apply_clahe(gray: np.ndarray, clip_limit: float = 2.5, tile_grid: tuple[int, int] = (8, 8)) -> np.ndarray:
+    clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=tile_grid)
+    return clahe.apply(gray)
+
+
+def preprocess_plate_variants(crop: np.ndarray, min_width: int = 300) -> tuple[dict[str, np.ndarray], float]:
+    """Return `(variants_dict, deskew_angle_deg)` for a raw BGR/gray plate crop."""
+    if crop is None or crop.size == 0:
+        return {}, 0.0
+
+    padded = pad_plate_crop(crop)
+    gray = to_grayscale(padded)
+    upscaled = upscale_min_width(gray, min_width=min_width)
+    deskewed, angle = deskew_plate(upscaled)
+
+    # Variant 1: CLAHE local contrast enhancement
+    clahe_img = apply_clahe(deskewed)
+
+    # Variant 2: Denoised + gentle unsharp mask for motion blur / compression noise
+    denoised = cv2.fastNlMeansDenoising(clahe_img, None, h=8, templateWindowSize=7, searchWindowSize=21)
+    gaussian = cv2.GaussianBlur(denoised, (0, 0), 1.4)
+    sharpened = cv2.addWeighted(denoised, 1.5, gaussian, -0.5, 0)
+
+    # Variant 3: Adaptive threshold (Gaussian) for harsh glare or shadows
+    block_size = max(15, (min(denoised.shape[:2]) // 8) | 1)
+    adaptive = cv2.adaptiveThreshold(
+        denoised,
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY,
+        block_size,
+        9,
+    )
+
+    return (
+        {
+            "clahe_gray": clahe_img,
+            "denoised_sharp": sharpened,
+            "adaptive_thresh": adaptive,
+        },
+        angle,
+    )

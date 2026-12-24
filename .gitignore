@@ -19,7 +19,8 @@ __pycache__/
 *.engine
 runs/
 
-# Uploaded violation photos & local DB
+# Uploaded violation photos, debug crops & local DB
+debug/
 uploads/*
 !uploads/.gitkeep
 data/uploads/*
