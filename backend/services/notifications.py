@@ -56,33 +56,40 @@ def build_warning_parts(
     zone_name: str,
     zone_type: str,
     warn_seconds: int,
-    nearest_spot: dict | None,
+    nearest_spot: dict | None = None,
     repeat_count: int = 0,
     fine_npr: int | None = None,
+    nearest_spots: list[dict] | None = None,
 ) -> dict:
-    """Build polite, short, natural Nepali and English warnings."""
+    """Build polite, short, natural Nepali and English warnings with up to 5 nearest free spots."""
     en_zone = ZONE_LABELS_EN.get(zone_type, zone_type)
     ne_zone = ZONE_LABELS_NE.get(zone_type, zone_type)
     time_en, time_ne = _minutes_text(warn_seconds)
     fine = get_default_fine_npr() if fine_npr is None else fine_npr
 
-    if nearest_spot:
-        dist = round(float(nearest_spot.get("distance_m", 0)))
-        spot_en = f"Nearest free parking: {nearest_spot['name']} (~{dist}m away)."
-        spot_ne = f"नजिकको खाली पार्किङ: {nearest_spot['name']} (~{to_devanagari_digits(dist)} मि. टाढा)।"
+    spots_list = nearest_spots if nearest_spots is not None else ([nearest_spot] if nearest_spot else [])
+    if spots_list:
+        en_lines = []
+        ne_lines = []
+        for idx, sp in enumerate(spots_list[:5], start=1):
+            dist = round(float(sp.get("distance_m", 0)))
+            en_lines.append(f"{idx}) {sp['name']} (~{dist}m)")
+            ne_lines.append(f"{to_devanagari_digits(idx)}) {sp['name']} (~{to_devanagari_digits(dist)} मि.)")
+        spot_en = "Nearest free parking (demo):\n" + "\n".join(en_lines)
+        spot_ne = "नजिकका खाली पार्किङ (डेमो):\n" + "\n".join(ne_lines)
     else:
         spot_en = "Nearby listed lots are currently full."
         spot_ne = "अहिले नजिकका सूचीकृत पार्किङ भरिएका छन्।"
 
     msg_ne = (
         f"नमस्ते! सवारी नं. {plate} — {zone_name} ({ne_zone}) मा देखियो। "
-        f"कृपया {time_ne} भित्र सार्नुहोस्। {spot_ne} "
+        f"कृपया {time_ne} भित्र सार्नुहोस्।\n{spot_ne}\n"
         f"(नसारेमा रु. {to_devanagari_digits(fine)} सम्म जरिवाना हुनसक्छ — डेमो दर मात्र।)"
     )
 
     msg_en = (
         f"Namaste! Vehicle {plate} was spotted at {zone_name} ({en_zone}). "
-        f"Please move within {time_en}. {spot_en} "
+        f"Please move within {time_en}.\n{spot_en}\n"
         f"(Placeholder demo fine: NPR {fine} — not an official rate.)"
     )
 
@@ -103,9 +110,10 @@ def build_bilingual_warning(
     zone_name: str,
     zone_type: str,
     warn_seconds: int,
-    nearest_spot: dict | None,
+    nearest_spot: dict | None = None,
     repeat_count: int = 0,
     fine_npr: int | None = None,
+    nearest_spots: list[dict] | None = None,
 ) -> str:
     return build_warning_parts(
         plate=plate,
@@ -115,6 +123,7 @@ def build_bilingual_warning(
         nearest_spot=nearest_spot,
         repeat_count=repeat_count,
         fine_npr=fine_npr,
+        nearest_spots=nearest_spots,
     )["bilingual"]
 
 

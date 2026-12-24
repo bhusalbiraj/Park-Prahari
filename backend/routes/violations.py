@@ -15,7 +15,7 @@ from backend.services.notifications import (
     build_warning_parts,
     send_telegram_message,
 )
-from backend.services.parking import find_nearest_free_spot, get_repeat_offender_count
+from backend.services.parking import find_nearest_free_spots, get_repeat_offender_count
 
 router = APIRouter(prefix="/api/violations", tags=["violations"])
 NPT = timezone(timedelta(hours=5, minutes=45))
@@ -237,7 +237,8 @@ def create_violation(body: ViolationCreate):
         instant = body.escalate_immediately or warn_s == 0
         status = "pending" if instant else "warning"
 
-        nearest = find_nearest_free_spot(conn, zone["lat"], zone["lng"])
+        nearest_list = find_nearest_free_spots(conn, zone["lat"], zone["lng"], limit=5)
+        nearest = nearest_list[0] if nearest_list else None
         spot_id = nearest["id"] if nearest else None
         dist_m = nearest["distance_m"] if nearest else None
         repeat_count = get_repeat_offender_count(conn, plate_key)
@@ -251,6 +252,7 @@ def create_violation(body: ViolationCreate):
             zone_type=zone["zone_type"],
             warn_seconds=warn_s,
             nearest_spot=nearest,
+            nearest_spots=nearest_list,
             repeat_count=repeat_count,
             fine_npr=fine_npr,
         )

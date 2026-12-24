@@ -14,7 +14,7 @@ from backend.db import PROJECT_ROOT, get_connection, normalize_plate
 from backend.routes.violations import fetch_violation_row
 from backend.services.nepal import ad_to_bs_dict, format_plate_display, get_default_fine_npr
 from backend.services.notifications import build_warning_parts, send_telegram_message
-from backend.services.parking import find_nearest_free_spot, get_repeat_offender_count, haversine_meters
+from backend.services.parking import find_nearest_free_spots, get_repeat_offender_count, haversine_meters
 from detection.video_pipeline import analyze_video_pipeline, inspect_video
 from detection.zones import Zone, load_zones
 
@@ -178,14 +178,9 @@ def analyze_video(body: AnalyzeVideoRequest):
             if orow:
                 owner_lookup = dict(orow)
 
-        # Step 7 preview: nearest free parking spots ranked with distance
-        ranked_spots = []
-        for s in conn.execute("SELECT * FROM parking_spots").fetchall():
-            sd = dict(s)
-            sd["distance_m"] = haversine_meters(zrow["lat"], zrow["lng"], s["lat"], s["lng"])
-            ranked_spots.append(sd)
-        ranked_spots.sort(key=lambda item: (0 if item["is_free"] else 1, item["distance_m"]))
-        nearest_free = next((s for s in ranked_spots if s["is_free"]), None)
+        # Step 7 preview: nearest 5 free parking spots ranked with distance
+        nearest_free_5 = find_nearest_free_spots(conn, zrow["lat"], zrow["lng"], limit=5)
+        nearest_free = nearest_free_5[0] if nearest_free_5 else None
 
         fine_npr = get_default_fine_npr()
         preview_plate = result["ocr_plate"] or "Ba 1 Pa 2345"
@@ -195,6 +190,7 @@ def analyze_video(body: AnalyzeVideoRequest):
             zone_type=ztype,
             warn_seconds=int(zrow["warn_seconds"]),
             nearest_spot=nearest_free,
+            nearest_spots=nearest_free_5,
             repeat_count=repeat_count,
             fine_npr=fine_npr,
         )
@@ -203,7 +199,7 @@ def analyze_video(body: AnalyzeVideoRequest):
         result["owner_found"] = owner_lookup is not None
         result["repeat_count"] = repeat_count
         result["nearest_free"] = nearest_free
-        result["parking_options"] = ranked_spots[:4]
+        result["parking_options"] = nearest_free_5
         result["warning_preview"] = warn_parts
         result["fine_npr"] = fine_npr
         result["fine_is_placeholder"] = True
@@ -249,16 +245,10 @@ def confirm_video_violation(body: ConfirmVideoRequest):
         plate_display = owner["plate"]
 
         repeat_count = get_repeat_offender_count(conn, plate_key)
-        nearest_free = find_nearest_free_spot(conn, zrow["lat"], zrow["lng"])
+        nearest_free_5 = find_nearest_free_spots(conn, zrow["lat"], zrow["lng"], limit=5)
+        nearest_free = nearest_free_5[0] if nearest_free_5 else None
         spot_id = nearest_free["id"] if nearest_free else None
         dist_m = nearest_free["distance_m"] if nearest_free else None
-
-        ranked_spots = []
-        for s in conn.execute("SELECT * FROM parking_spots").fetchall():
-            sd = dict(s)
-            sd["distance_m"] = haversine_meters(zrow["lat"], zrow["lng"], s["lat"], s["lng"])
-            ranked_spots.append(sd)
-        ranked_spots.sort(key=lambda item: (0 if item["is_free"] else 1, item["distance_m"]))
 
         warn_s = body.warn_seconds if body.warn_seconds is not None else int(zrow["warn_seconds"])
         fine_npr = get_default_fine_npr()
@@ -268,6 +258,7 @@ def confirm_video_violation(body: ConfirmVideoRequest):
             zone_type=ztype,
             warn_seconds=warn_s,
             nearest_spot=nearest_free,
+            nearest_spots=nearest_free_5,
             repeat_count=repeat_count,
             fine_npr=fine_npr,
         )
@@ -325,7 +316,7 @@ def confirm_video_violation(body: ConfirmVideoRequest):
             "telegram_sent": tg_sent,
             "telegram_status": tg_status,
             "nearest_free": nearest_free,
-            "parking_options": ranked_spots[:4],
+            "parking_options": nearest_free_5,
             "date_bs": bs_info,
             "fine_npr": fine_npr,
             "fine_is_placeholder": True,

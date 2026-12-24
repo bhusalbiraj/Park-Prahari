@@ -102,16 +102,20 @@ async function updateNearestPreview() {
   const zoneCode = select.value || "Z1";
   try {
     const data = await PP.api(`/api/parking/nearest?zone_code=${encodeURIComponent(zoneCode)}`);
-    if (!data.nearest_free) {
+    const top5 = data.nearest_free_5 || [];
+    if (!top5.length) {
       out.innerHTML = `<strong style="color:var(--crimson);">All demo lots are FULL right now.</strong>`;
       return;
     }
-    const n = data.nearest_free;
-    out.innerHTML = `
-      Nearest free spot from <strong>${PP.escapeHtml(zoneCode)}</strong>:<br/>
-      <strong>${PP.escapeHtml(n.code)} · ${PP.escapeHtml(n.name)}</strong>
-      <span style="color:var(--emerald); font-weight:700;">(~${Math.round(n.distance_m)}m · ${n.free_spots} open)</span>
-    `;
+    out.innerHTML =
+      `<strong>Nearest ${top5.length} free from ${PP.escapeHtml(zoneCode)}:</strong><ol style="margin:5px 0 0; padding-left:18px;">` +
+      top5
+        .map(
+          (n) =>
+            `<li><strong>${PP.escapeHtml(n.name)}</strong> <span style="color:var(--emerald);font-weight:700;">~${Math.round(n.distance_m)}m · ${n.free_spots} open</span></li>`
+        )
+        .join("") +
+      `</ol>`;
   } catch (err) {
     out.textContent = err.message;
   }
