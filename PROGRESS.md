@@ -3,7 +3,7 @@
 Status tracker for the 13-step build plan.
 
 ## Next step
-Fix the map to use local Leaflet + free OpenStreetMap tiles (no API key)
+Optional user setup: add `TELEGRAM_BOT_TOKEN` in `.env`, drop a sample street video at `data/videos/demo.mp4`, and optionally replace `frontend/assets/logo.png` with a final logo.
 
 ## Checklist
 
@@ -64,24 +64,31 @@ Fix the map to use local Leaflet + free OpenStreetMap tiles (no API key)
 - [x] **Round 2 check & cleanup** — verified app imports and database schema, restored accidental README typo
 
 ### Round 3 tasks
-- [ ] Local Leaflet + free OpenStreetMap tiles (no API key) on heatmap, officer dashboard, and parking page
-- [ ] Upgraded English/Devanagari plate normaliser, EasyOCR `['en','ne']` + preprocessing, `tests/test_plates.py`, bilingual not-found message
-- [ ] Working Telegram bot (`/start` deep link + plate reply), Link Telegram QR page, `/api/telegram/status`, test message, SMS preview fallback
-- [ ] 35 demo Kathmandu parking places, custom green/red markers, OSM directions, parking search/filter page, nearest 5 free spots
-- [ ] "Where do you want to go?" destination search on home page with ~60 Kathmandu places, GPS, map click, 5 nearest spots + lines
-- [ ] Final README, demo script, tests, verification, and push to `origin main`
+- [x] Local Leaflet + free OpenStreetMap tiles (no API key) on heatmap, officer dashboard, parking page, and home page
+- [x] Upgraded English/Devanagari `normalise_plate()`, EasyOCR `['en','ne']` + crop preprocessing, `tests/test_plates.py` (passing), bilingual not-found message with edit & retry
+- [x] Working Telegram bot poller (`/start` deep link + plate reply), Link Telegram QR page (`/telegram.html`), `/api/telegram/status`, test message, SMS preview fallback
+- [x] 35 demo Kathmandu parking places across 25 areas, custom green/red markers, OSM directions, `/parking.html` search/filter page, nearest 5 free spots in warnings
+- [x] "Where do you want to go?" destination search on home page with 62 built-in Kathmandu places, GPS, map click, 5 nearest spots + lines
+- [x] Updated README (Telegram setup + demo script), verified tests & live app, pushed to `origin main`
 
 ## Known issues
-- `easyocr` is not installed yet because `pip install easyocr` pulls in `opencv-python-headless` which can clash with your GUI `opencv-python`. Install with `pip install --no-deps easyocr && pip install shapely pyclipper python-bidi scikit-image ninja` if you want live OCR, or keep `DISABLE_OCR=1` / `--manual-plate`.
-- `data/videos/demo.mp4` is not included (user needs to drop a sample street video there for video mode; `--simulate` works without any video).
+- EasyOCR's Nepali (`ne`) model weights download on first OCR run when online; if offline or slow, it falls back gracefully to `en` or manual plate entry (`DISABLE_OCR=1`).
+- OpenStreetMap tiles need internet to show street map background imagery; pins, popups, distances, and all app flows still work with a friendly warning banner if offline.
+- `data/videos/demo.mp4` is not included (user should add their own sample video for video mode; Simulate Detection works without any video).
+- `TELEGRAM_BOT_TOKEN` in `.env` is currently blank (user adds their `@BotFather` token to send real Telegram alerts; SMS preview fallback works out of the box).
+- On this Windows machine, the packages are installed in Python 3.13 (`C:\Users\baibh\AppData\Local\Programs\Python\Python313\python.exe`).
 
 ## How to run
-Seed or reset the mock database:
+Seed or reset the mock database (10 owners, 35 Kathmandu parking spots, 6 zones, 18 sample violations):
 ```bash
-python3 data/seed.py --reset
+python data/seed.py --reset
 ```
-Start the backend API:
+Run the plate tests:
+```bash
+python -m unittest tests/test_plates.py -v
+```
+Start the backend API + frontend:
 ```bash
 uvicorn backend.main:app --reload
 ```
-API docs: `http://127.0.0.1:8000/docs`
+Open `http://127.0.0.1:8000/` (API docs: `http://127.0.0.1:8000/docs`).
