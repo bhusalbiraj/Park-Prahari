@@ -20,7 +20,8 @@ import cv2
 import numpy as np
 
 from detection.debug_utils import DebugStageWriter
-from detection.plate_ocr import PlateReadResult, detect_script, get_ocr_status, read_plate_pipeline
+from detection.plate_locator import PlateLocation, locate_plate, locate_plate_locked
+from detection.plate_ocr import PlateReadResult, detect_script, get_ocr_status, read_plate_from_location
 from detection.plate_voter import PlateVoter
 from detection.vehicle_detector import VehicleDetection, VehicleDetector, crop_vehicle, draw_detections
 from detection.zones import Zone
@@ -94,6 +95,22 @@ def _vehicle_sharpness_score(frame: np.ndarray, bbox: tuple[int, int, int, int])
     return lap * (area ** 0.35)
 
 
+def score_plate_frame(plate_loc: PlateLocation | None) -> float:
+    """Score a localised plate frame by size, sharpness (Laplacian var), and detector confidence."""
+    if plate_loc is None or plate_loc.crop is None or plate_loc.crop.size == 0:
+        return 0.0
+    crop = plate_loc.crop
+    h, w = crop.shape[:2]
+    area = float(h * w)
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.ndim == 3 else crop
+    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    conf = max(0.05, min(1.0, float(plate_loc.confidence)))
+    # Normalize components to comparable scales so none dominates unfairly
+    size_term = min(1.0, area / 9000.0)
+    sharp_term = min(1.0, sharpness / 450.0)
+    return round(conf * (0.45 * size_term + 0.35 * sharp_term + 0.20), 4)
+
+
 def _draw_zones_colored(frame: np.ndarray, zones: list[Zone], alpha: float = 0.22) -> np.ndarray:
     """Draw multiple zones using red (no_parking) and orange (footpath) semi-transparent fills."""
     h, w = frame.shape[:2]
@@ -120,15 +137,15 @@ def analyze_video_pipeline(
     zone: Zone | list[Zone],
     out_dir: Path,
     job_id: str,
-    sample_fps: float = 3.0,
+    sample_fps: float = 2.0,
     min_seconds: float = 2.0,
     conf: float = 0.30,
     debug: bool | None = None,
-    max_plate_reads_per_track: int = 8,
+    max_plate_reads_per_track: int = 5,
     locked_track_id: str | None = None,
     locked_rel_box: tuple[float, float, float, float] | None = None,
 ) -> dict:
-    """Run staged detection, multi-zone tracking, OCR voting, and preview rendering."""
+    """Run staged detection, multi-zone tracking, top-5 best-frame OCR voting, and preview rendering."""
     zones = zone if isinstance(zone, list) else [zone]
     primary_zone = zones[0]
 
@@ -163,9 +180,12 @@ def analyze_video_pipeline(
     last_seen_in_zone: dict[tuple[str, str], float] = {}
     zone_hit_counts: dict[str, int] = {z.code: 0 for z in zones}
     best_zone_hit: tuple[float, float, VehicleDetection, np.ndarray, Zone] | None = None
-    plate_reads_done: dict[str, int] = {}
     best_plate_result: dict[str, PlateReadResult] = {}
-    track_samples: dict[str, list[tuple[float, float, VehicleDetection, np.ndarray]]] = {}
+    # Collect candidate frames per tracked vehicle so OCR runs only on the top 5 best frames
+    track_samples: dict[str, list[tuple[float, int, float, VehicleDetection, np.ndarray]]] = {}
+    # Pre-localised plate candidates per track: list of (plate_quality_score, frame_idx, t_sec, det, frame, plate_loc)
+    track_plate_cands: dict[str, list[tuple[float, int, float, VehicleDetection, np.ndarray, PlateLocation]]] = {}
+    max_candidates_per_track = max(10, max_plate_reads_per_track * 3)
 
     try:
         if detector_error is None:
@@ -183,10 +203,10 @@ def analyze_video_pipeline(
                     vehicle_type_counts[d.display_name] = vehicle_type_counts.get(d.display_name, 0) + 1
                     sharp = _vehicle_sharpness_score(frame, d.bbox)
                     lst = track_samples.setdefault(d.track_id, [])
-                    if len(lst) < 3 or sharp > lst[-1][0]:
-                        lst.append((sharp, t_sec, d, frame.copy()))
+                    if len(lst) < max_candidates_per_track or sharp > lst[-1][0]:
+                        lst.append((sharp, frame_idx, t_sec, d, frame.copy()))
                         lst.sort(key=lambda item: item[0], reverse=True)
-                        del lst[3:]
+                        del lst[max_candidates_per_track:]
 
                     ax, ay = d.anchor_point  # bottom-centre point (where wheels touch road)
                     matched_zone: Zone | None = None
@@ -214,35 +234,6 @@ def analyze_video_pipeline(
                         score = (dwell, d.confidence)
                         if best_zone_hit is None or score > (best_zone_hit[0], best_zone_hit[2].confidence):
                             best_zone_hit = (dwell, t_sec, d, frame.copy(), matched_zone)
-
-                        if plate_reads_done.get(d.track_id, 0) < max_plate_reads_per_track:
-                            plate_reads_done[d.track_id] = plate_reads_done.get(d.track_id, 0) + 1
-                            use_lock = (
-                                locked_rel_box
-                                if (locked_rel_box is not None and (locked_track_id is None or str(d.track_id) == str(locked_track_id)))
-                                else None
-                            )
-                            res = read_plate_pipeline(
-                                frame,
-                                d.bbox,
-                                debug_writer=debug_writer,
-                                debug_label=f"t{d.track_id}_f{frame_idx}",
-                                locked_rel_box=use_lock,
-                            )
-                            if res.ocr_method == "ocr" and res.normalized_plate:
-                                voter.add_reading(
-                                    d.track_id,
-                                    res.raw_text,
-                                    res.confidence,
-                                    method=res.locator_method,
-                                    variant=res.best_variant,
-                                )
-                            prev = best_plate_result.get(d.track_id)
-                            if prev is None or (res.confidence, res.locator_confidence) > (
-                                prev.confidence,
-                                prev.locator_confidence,
-                            ):
-                                best_plate_result[d.track_id] = res
                     else:
                         frame_labels[d.track_id] = (f"#{d.track_id} {d.display_name}", (60, 195, 100))
 
@@ -354,41 +345,49 @@ def analyze_video_pipeline(
         evidence_name = f"{job_id}_evidence_{uuid.uuid4().hex[:6]}.jpg"
         cv2.imwrite(str(out_dir / evidence_name), ev, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
-        # Try sharpest saved frames for this vehicle if we didn't get readings yet
-        if offender_det.track_id not in best_plate_result:
-            for _s, _t, sd, sf in track_samples.get(offender_det.track_id, [(0.0, offender_time, offender_det, offender_frame)]):
-                use_lock = (
-                    locked_rel_box
-                    if (locked_rel_box is not None and (locked_track_id is None or str(sd.track_id) == str(locked_track_id)))
-                    else None
+        # Stage 2 -> Score candidate frames by plate size, sharpness & confidence, then OCR top 5 only
+        use_lock = (
+            locked_rel_box
+            if (locked_rel_box is not None and (locked_track_id is None or str(offender_det.track_id) == str(locked_track_id)))
+            else None
+        )
+        raw_samples = track_samples.get(
+            offender_det.track_id,
+            [(0.0, 0, offender_time, offender_det, offender_frame)],
+        )
+        scored_locs: list[tuple[float, int, float, VehicleDetection, np.ndarray, PlateLocation]] = []
+        for _vs, fidx, tsec, sd, sf in raw_samples:
+            loc = locate_plate_locked(sf, sd.bbox, use_lock) if use_lock is not None else None
+            if loc is None:
+                loc = locate_plate(sf, sd.bbox)
+            if loc is not None:
+                q_score = score_plate_frame(loc)
+                scored_locs.append((q_score, fidx, tsec, sd, sf, loc))
+        scored_locs.sort(key=lambda item: item[0], reverse=True)
+        top_locs = scored_locs[: max(1, max_plate_reads_per_track)]
+        track_plate_cands[offender_det.track_id] = top_locs
+
+        for q_score, fidx, _tsec, _sd, _sf, loc in top_locs:
+            res = read_plate_from_location(
+                loc,
+                debug_writer=debug_writer,
+                debug_label=f"t{offender_det.track_id}_f{fidx}",
+            )
+            if res.ocr_method == "ocr" and res.normalized_plate:
+                voter.add_reading(
+                    offender_det.track_id,
+                    res.raw_text,
+                    res.confidence,
+                    method=res.locator_method,
+                    variant=res.best_variant,
                 )
-                res = read_plate_pipeline(
-                    sf,
-                    sd.bbox,
-                    debug_writer=debug_writer,
-                    debug_label=f"sharp_t{sd.track_id}",
-                    locked_rel_box=use_lock,
-                )
-                if res.ocr_method == "ocr" and res.normalized_plate:
-                    voter.add_reading(sd.track_id, res.raw_text, res.confidence, method=res.locator_method)
-                prev = best_plate_result.get(offender_det.track_id)
-                if prev is None or (res.confidence, res.locator_confidence) > (prev.confidence, prev.locator_confidence):
-                    best_plate_result[offender_det.track_id] = res
+            prev = best_plate_result.get(offender_det.track_id)
+            if prev is None or (res.confidence, q_score) > (prev.confidence, prev.locator_confidence):
+                best_plate_result[offender_det.track_id] = res
 
         plate_res = best_plate_result.get(offender_det.track_id)
         if plate_res is None:
-            use_lock = (
-                locked_rel_box
-                if (locked_rel_box is not None and (locked_track_id is None or str(offender_det.track_id) == str(locked_track_id)))
-                else None
-            )
-            plate_res = read_plate_pipeline(
-                offender_frame,
-                offender_det.bbox,
-                debug_writer=debug_writer,
-                debug_label=f"offender_t{offender_det.track_id}",
-                locked_rel_box=use_lock,
-            )
+            plate_res = PlateReadResult(locator_method="contour", ocr_method="manual_needed")
 
         if plate_res.plate_crop is not None and plate_res.plate_crop.size > 0:
             plate_crop_name = f"{job_id}_plate.jpg"
