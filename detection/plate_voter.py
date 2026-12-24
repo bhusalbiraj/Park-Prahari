@@ -80,9 +80,14 @@ class PlateVoter:
         total_weight = 0.0
 
         for item in obs:
-            weights[item.normalized] += item.confidence
+            # Give slight voting penalty to digit-only or letter-only fragments (e.g. '1000' vs '8AEQOOO')
+            compact = item.normalized.replace(" ", "")
+            has_alpha = any(ch.isalpha() for ch in compact)
+            has_digit = any(ch.isdigit() for ch in compact)
+            eff_weight = item.confidence if (has_alpha and has_digit and len(compact) >= 5) else item.confidence * 0.45
+            weights[item.normalized] += eff_weight
             counts[item.normalized] += 1
-            total_weight += item.confidence
+            total_weight += eff_weight
             prev = best_obs.get(item.normalized)
             if prev is None or item.confidence > prev.confidence:
                 best_obs[item.normalized] = item

@@ -163,13 +163,24 @@ def _read_two_line(
         )
 
 
+def _has_confident_full_plate(cands: list[OCRCandidate], min_conf: float = 0.85) -> bool:
+    """Return True when we already have a strong full alphanumeric plate reading."""
+    for c in cands:
+        if c.confidence < min_conf:
+            continue
+        compact = "".join(ch for ch in c.raw_text.upper() if ch.isalnum())
+        if len(compact) >= 7 and any(ch.isalpha() for ch in compact) and any(ch.isdigit() for ch in compact):
+            return True
+    return False
+
+
 def run_ocr_on_variants(
     variants: dict[str, np.ndarray],
     reader=None,
     min_conf: float = 0.12,
     is_two_line: bool | None = None,
 ) -> list[OCRCandidate]:
-    """Run EasyOCR across all preprocessed variants and return every candidate."""
+    """Run EasyOCR across preprocessed variants (best variant first) and return all candidates."""
     active_reader = reader if reader is not None else get_ocr_reader(["en", "ne"])
     if active_reader is None or not variants:
         return []
@@ -177,7 +188,14 @@ def run_ocr_on_variants(
     candidates: list[OCRCandidate] = []
     supports_ne = "ne" in _READER_LANGS or reader is not None
 
-    for variant_name, img in variants.items():
+    # Order best-performing variants first (denoised_sharp tuned best on dim/blurred Nepali plates)
+    preferred_order = ["denoised_sharp", "clahe_gray", "adaptive_thresh"]
+    ordered_names = [k for k in preferred_order if k in variants] + [
+        k for k in variants.keys() if k not in preferred_order
+    ]
+
+    for variant_name in ordered_names:
+        img = variants.get(variant_name)
         if img is None or getattr(img, "size", 0) == 0:
             continue
 
@@ -195,14 +213,14 @@ def run_ocr_on_variants(
         except Exception as exc:
             print(f"[OCR] English pass failed on {variant_name}: {exc}")
 
-        if two_line:
+        if two_line and not _has_confident_full_plate(candidates, min_conf=0.88):
             try:
                 _read_two_line(active_reader, img, variant_name, EN_ALLOWLIST, "en_2line", min_conf, candidates)
             except Exception as exc:
                 print(f"[OCR] 2-line English pass failed on {variant_name}: {exc}")
 
         # Pass 2: Unrestricted EN+NE pass so Devanagari characters come through
-        if supports_ne:
+        if supports_ne and not _has_confident_full_plate(candidates, min_conf=0.86):
             try:
                 ne_results = active_reader.readtext(
                     img,
@@ -213,11 +231,14 @@ def run_ocr_on_variants(
             except Exception as exc:
                 print(f"[OCR] EN+NE pass failed on {variant_name}: {exc}")
 
-            if two_line:
+            if two_line and not _has_confident_full_plate(candidates, min_conf=0.86):
                 try:
                     _read_two_line(active_reader, img, variant_name, None, "en+ne_2line", min_conf, candidates)
                 except Exception as exc:
                     print(f"[OCR] 2-line EN+NE pass failed on {variant_name}: {exc}")
+
+        if _has_confident_full_plate(candidates, min_conf=0.86):
+            break
 
     candidates.sort(key=lambda c: c.confidence, reverse=True)
     return candidates

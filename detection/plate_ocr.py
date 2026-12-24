@@ -87,15 +87,29 @@ def clean_plate_text(raw: str) -> str:
 
 
 def _score_candidate(cand: OCRCandidate, normalized: str) -> float:
-    """Rank OCR candidates: favour confidence plus realistic plate length."""
+    """Rank OCR candidates: favour full alphanumeric plates over short digit/letter fragments.
+
+    Tuning note: on Nepali 2-line plates, EasyOCR often emits a 4-digit line ('2345') at 1.00
+    confidence alongside the joined full plate ('BA1PA2345') at ~0.75-0.85. Penalising
+    digit-only/letter-only fragments prevents the fragment from beating the full plate.
+    """
     compact_len = len(normalized.replace(" ", ""))
     if compact_len < 4:
         return 0.0
-    len_bonus = 0.12 if (7 <= compact_len <= 14) else (0.05 if 5 <= compact_len <= 16 else 0.0)
     has_alpha = any(ch.isalpha() for ch in normalized)
     has_digit = any(ch.isdigit() for ch in normalized)
-    mix_bonus = 0.08 if (has_alpha and has_digit) else 0.0
-    return cand.confidence + len_bonus + mix_bonus
+
+    score = cand.confidence
+    if has_alpha and has_digit:
+        score += 0.16
+        if 7 <= compact_len <= 14:
+            score += 0.18
+        elif 5 <= compact_len <= 16:
+            score += 0.08
+    else:
+        # Digit-only (e.g. '2345', '1000') or letter-only fragment: keep as last-resort fallback only
+        score -= 0.25
+    return score
 
 
 def read_plate_from_location(

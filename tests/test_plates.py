@@ -23,8 +23,19 @@ if str(ROOT) not in sys.path:
 
 from backend.services.nepal import normalise_plate, normalize_nepali_plate
 from backend.services.plate_match import match_plate_against_records
-from detection.plate_locator import locate_plate_with_contours
-from detection.plate_preprocess import estimate_skew_angle, preprocess_plate_variants
+from detection.plate_locator import (
+    locate_plate_locked,
+    locate_plate_with_contours,
+    relative_box_from_vehicle,
+)
+from detection.plate_ocr import _score_candidate
+from detection.plate_ocr_engine import OCRCandidate
+from detection.plate_preprocess import (
+    estimate_skew_angle,
+    is_two_line_crop,
+    preprocess_plate_variants,
+    split_two_line_plate,
+)
 from detection.plate_voter import PlateVoter
 
 SAMPLE_DB = [
@@ -203,6 +214,27 @@ class TestPreprocessAndContourLocator(unittest.TestCase):
         self.assertIn("clahe_gray", variants)
         self.assertNotIn("denoised_sharp", variants)
         self.assertIn("adaptive_thresh", variants)
+
+    def test_two_line_split_and_fragment_penalty(self):
+        squarish = np.full((120, 200), 220, dtype=np.uint8)
+        wide = np.full((80, 320), 220, dtype=np.uint8)
+        self.assertTrue(is_two_line_crop(squarish))
+        self.assertFalse(is_two_line_crop(wide))
+        top, bottom = split_two_line_plate(squarish)
+        self.assertGreater(top.shape[0], 60)
+        self.assertGreater(bottom.shape[0], 60)
+
+        frag = OCRCandidate(raw_text="२३४५", confidence=1.0, variant="clahe_gray", lang_pass="en+ne")
+        full = OCRCandidate(raw_text="बा १ प २३४५", confidence=0.78, variant="denoised_sharp", lang_pass="en+ne_2line")
+        self.assertGreater(_score_candidate(full, "BA1PA2345"), _score_candidate(frag, "2345"))
+
+    def test_lock_plate_relative_box_reuse(self):
+        frame = np.full((400, 600, 3), 80, dtype=np.uint8)
+        rel = relative_box_from_vehicle((0.35, 0.65, 0.55, 0.75), (150, 100, 450, 350), 600, 400)
+        locked = locate_plate_locked(frame, (170, 110, 470, 360), rel)
+        self.assertIsNotNone(locked)
+        self.assertEqual(locked.method, "manual")
+        self.assertGreater(locked.crop.size, 0)
 
 
 if __name__ == "__main__":
