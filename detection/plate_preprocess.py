@@ -156,14 +156,14 @@ def apply_clahe(gray: np.ndarray, clip_limit: float = 2.5, tile_grid: tuple[int,
     return clahe.apply(gray)
 
 
-def is_two_line_crop(image: np.ndarray, max_aspect: float = 2.35) -> bool:
-    """Return True when a plate crop is squarish enough to likely hold two lines (e.g. Nepali bikes)."""
+def is_two_line_crop(image: np.ndarray, max_aspect: float = 2.2) -> bool:
+    """Return True when a plate crop is squarish enough to likely hold two lines (aspect < 2.2)."""
     if image is None or getattr(image, "size", 0) == 0:
         return False
     h, w = image.shape[:2]
     if h < 20 or w < 20:
         return False
-    return (w / float(h)) <= max_aspect
+    return (w / float(h)) < max_aspect
 
 
 def split_two_line_plate(image: np.ndarray, overlap_ratio: float = 0.10) -> tuple[np.ndarray, np.ndarray]:
