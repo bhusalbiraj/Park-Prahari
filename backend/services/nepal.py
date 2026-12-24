@@ -22,7 +22,16 @@ NPT = timezone(timedelta(hours=5, minutes=45))
 DEV_DIGIT_MAP = str.maketrans("०१२३४५६७८९", "0123456789")
 ASCII_TO_DEV_DIGITS = str.maketrans("0123456789", "०१२३४५६७८९")
 
-# Common Devanagari vehicle plate words/letters -> standardized Latin tokens
+# OCR lookalike letters -> digits (used ONLY where digits are expected)
+_OCR_DIGIT_FIX = str.maketrans({
+    "O": "0",
+    "I": "1",
+    "L": "1",
+    "S": "5",
+    "B": "8",
+})
+
+# Common Devanagari vehicle plate words/letters -> standardized Latin equivalents.
 # Ordered longest-first so multi-character words match before single letters.
 DEV_TOKEN_REPLACEMENTS: list[tuple[str, str]] = [
     ("बागमती", "BAGMATI"),
@@ -57,10 +66,67 @@ DEV_TOKEN_REPLACEMENTS: list[tuple[str, str]] = [
     ("र", "RA"),
     ("व", "WA"),
     ("ह", "HA"),
+    ("न", "NA"),
 ]
+
+_KNOWN_PREFIXES = (
+    "SUDURPASCHIM",
+    "BAGMATI",
+    "GANDAKI",
+    "LUMBINI",
+    "KARNALI",
+    "PRADESH",
+    "MADHESH",
+    "KOSHI",
+    "PR",
+    "BA",
+    "KO",
+    "LU",
+    "ME",
+    "DHA",
+    "BHE",
+    "RA",
+    "SE",
+    "NA",
+    "JA",
+    "GA",
+)
+
+_KNOWN_CATEGORIES = (
+    "CHA",
+    "KHA",
+    "JHA",
+    "DHA",
+    "BHE",
+    "PA",
+    "KA",
+    "GA",
+    "JA",
+    "NA",
+    "SA",
+    "MA",
+    "YA",
+    "RA",
+    "WA",
+    "HA",
+)
 
 _NON_ALNUM_RE = re.compile(r"[^A-Z0-9 ]+")
 _SPACE_RE = re.compile(r"\s+")
+
+# Compact Nepali plate regexes (for OCR strings that dropped spaces, e.g. BA1PAI234 or BA1PA12O4)
+_COMPACT_PLATE_RE = re.compile(
+    r"^(" + "|".join(_KNOWN_PREFIXES) + r")"
+    r"([0-9OILSB]{1,6})"
+    r"(" + "|".join(_KNOWN_CATEGORIES) + r")"
+    r"([0-9OILSB]{1,5})$"
+)
+_COMPACT_PROVINCE_RE = re.compile(
+    r"^(" + "|".join(_KNOWN_PREFIXES) + r")"
+    r"([0-9OILSB]{2})([0-9OILSB]{2,3})"
+    r"(" + "|".join(_KNOWN_CATEGORIES) + r")"
+    r"([0-9OILSB]{1,5})$"
+)
 
 
 def to_devanagari_digits(value: str | int) -> str:
@@ -68,39 +134,136 @@ def to_devanagari_digits(value: str | int) -> str:
     return str(value).translate(ASCII_TO_DEV_DIGITS)
 
 
-def normalize_nepali_plate(raw: str) -> str:
-    """Normalize Nepali Latin embossed or Devanagari plates into a lookup key.
+def _fix_digit_segment(seg: str) -> str:
+    """Fix OCR mistakes (O/0, I/1, S/5, B/8) inside a digit-expected segment and drop leading zeros."""
+    fixed = seg.translate(_OCR_DIGIT_FIX)
+    if fixed.isdigit():
+        return str(int(fixed))
+    return fixed
 
-    Examples that all resolve to the same key:
-        'Ba 1 Pa 2345'   -> 'BA 1 PA 2345'
-        'BA-01-PA-2345'  -> 'BA 1 PA 2345'
-        'बा १ प २३४५'     -> 'BA 1 PA 2345'
-        'बा ०१ प २३४५'    -> 'BA 1 PA 2345'
+
+def _is_digit_expected_token(tok: str, idx: int, tokens: list[str]) -> bool:
+    """Heuristic for tokenized plates: decide whether `tok` sits in a numeric slot."""
+    if tok.isdigit():
+        return True
+    # Must only contain digits + common OCR lookalike letters
+    if not tok or not all(ch.isdigit() or ch in "OILSB" for ch in tok):
+        return False
+    # Never treat known Nepali word/letter codes (like 'BA', 'PA', 'CHA', 'NA') as digits
+    if tok in _KNOWN_PREFIXES or tok in _KNOWN_CATEGORIES or tok in ("PR", "BA", "B"):
+        if tok == "B" and idx == len(tokens) - 1:
+            return True
+        if idx > 0 and idx == len(tokens) - 1 and len(tok) >= 3:
+            return True
+        return False
+    # Any mixed letter+digit token at a numeric position (e.g. '12O4', 'O1', 'I234', 'S52I', 'B814')
+    has_digit = any(ch.isdigit() for ch in tok)
+    if has_digit:
+        return True
+    # Pure lookalike letters right after a known prefix (lot number like 'OI' -> '01')
+    # or as the final serial number (like 'OISO' -> '0150')
+    if idx > 0 and tokens[idx - 1] in _KNOWN_PREFIXES and len(tok) <= 3:
+        return True
+    if idx == len(tokens) - 1 and len(tok) >= 2 and tokens[idx - 1] in _KNOWN_CATEGORIES:
+        return True
+    return False
+
+
+def normalise_plate(raw: str) -> str:
+    """Normalise Nepali Latin or Devanagari vehicle plates into one canonical key.
+
+    Steps:
+      1. Convert Devanagari digits (०-९) to Latin digits (0-9).
+      2. Map common Devanagari plate letters/words to Latin equivalents
+         (e.g. बा=BA, प=PA, च=CHA, ज=JA, ख=KHA, ना=NA, बागमती=BAGMATI).
+      3. Uppercase and remove dashes, dots, underscores, and extra punctuation.
+      4. Fix common OCR mistakes (O/0, I/1, S/5, B/8) ONLY in digit positions.
+      5. Strip leading zeros on numeric parts (e.g. 01 -> 1) and remove all spaces/dashes.
+
+    Examples:
+        'Ba 1 Pa 1234'    -> 'BA1PA1234'
+        'BA-01-PA-1234'   -> 'BA1PA1234'
+        'बा १ प १२३४'      -> 'BA1PA1234'
+        'बा ०१ प १२३४'     -> 'BA1PA1234'
+        'Ba 1 Pa I2O4'    -> 'BA1PA1204'
+        'BA 15 CHA S52I'  -> 'BA15CHA5521'
     """
     if not raw:
         return ""
     text = str(raw).strip()
-    # 1. Convert Devanagari digits first
+    # 1. Devanagari digits -> ASCII digits
     text = text.translate(DEV_DIGIT_MAP)
-    # 2. Replace common Devanagari plate tokens with Latin equivalents
+    # 2. Devanagari tokens -> Latin equivalents
     for dev, lat in DEV_TOKEN_REPLACEMENTS:
         if dev in text:
             text = text.replace(dev, f" {lat} ")
-    # 3. Uppercase and strip punctuation/hyphens
-    text = text.upper().replace("-", " ").replace("_", " ").replace(".", " ")
+    # 3. Uppercase and normalize separators to spaces
+    text = text.upper().replace("-", " ").replace("_", " ").replace(".", " ").replace("/", " ")
     text = _NON_ALNUM_RE.sub(" ", text)
-    # 4. Separate letter/digit boundaries like 'BA1PA2345' -> 'BA 1 PA 2345'
-    text = re.sub(r"([A-Z])([0-9])", r"\1 \2", text)
-    text = re.sub(r"([0-9])([A-Z])", r"\1 \2", text)
-    tokens = []
-    for tok in _SPACE_RE.split(text.strip()):
-        if not tok:
-            continue
-        # Strip leading zeros from numeric chunks so '01' matches '1'
-        if tok.isdigit():
-            tok = str(int(tok))
-        tokens.append(tok)
-    return " ".join(tokens)
+
+    tokens = [t for t in _SPACE_RE.split(text.strip()) if t]
+    if not tokens:
+        return ""
+
+    # Handle single compact token without spaces (e.g. 'BA1PA12O4' or 'BA01PAI234')
+    if len(tokens) == 1:
+        compact = tokens[0]
+        m = _COMPACT_PROVINCE_RE.match(compact)
+        if m:
+            prov, p1, p2, cat, num = m.groups()
+            return f"{prov}{_fix_digit_segment(p1)}{_fix_digit_segment(p2)}{cat}{_fix_digit_segment(num)}"
+        m = _COMPACT_PLATE_RE.match(compact)
+        if m:
+            pref, lot, cat, num = m.groups()
+            return f"{pref}{_fix_digit_segment(lot)}{cat}{_fix_digit_segment(num)}"
+        # Fallback: split letter/digit boundaries
+        split = re.sub(r"([A-Z])([0-9])", r"\1 \2", compact)
+        split = re.sub(r"([0-9])([A-Z])", r"\1 \2", split)
+        tokens = [t for t in _SPACE_RE.split(split.strip()) if t]
+
+    # Token-wise normalization (only fix OCR chars in digit positions)
+    out: list[str] = []
+    for idx, tok in enumerate(tokens):
+        if _is_digit_expected_token(tok, idx, tokens):
+            out.append(_fix_digit_segment(tok))
+        elif re.search(r"[0-9]", tok) and re.search(r"[A-Z]", tok):
+            # Split attached prefix+digit like 'BA01' or 'PA1234' safely
+            parts = re.findall(r"[A-Z]+|[0-9]+", tok)
+            for p_idx, part in enumerate(parts):
+                if part.isdigit():
+                    out.append(str(int(part)))
+                else:
+                    # Handle attached OCR lookalike like 'I234' -> split already separated 'I' and '234'
+                    if part in ("O", "I", "L", "S", "B") and (
+                        p_idx + 1 < len(parts) and parts[p_idx + 1].isdigit()
+                        or p_idx > 0 and parts[p_idx - 1].isdigit()
+                    ):
+                        out.append(part.translate(_OCR_DIGIT_FIX))
+                    else:
+                        out.append(part)
+        else:
+            out.append(tok)
+
+    # Second pass: merge any single OCR-fixed digit sitting next to digits and strip leading zeros
+    merged = "".join(out)
+    # Re-apply compact plate cleanup in case a split like '12' 'O' '4' occurred
+    m_prov = _COMPACT_PROVINCE_RE.match(merged)
+    if m_prov:
+        prov, p1, p2, cat, num = m_prov.groups()
+        return f"{prov}{_fix_digit_segment(p1)}{_fix_digit_segment(p2)}{cat}{_fix_digit_segment(num)}"
+    m_std = _COMPACT_PLATE_RE.match(merged)
+    if m_std:
+        pref, lot, cat, num = m_std.groups()
+        return f"{pref}{_fix_digit_segment(lot)}{cat}{_fix_digit_segment(num)}"
+
+    # Final pass: remove leading zeros from any numeric group that follows a letter group
+    parts = re.findall(r"[A-Z]+|[0-9]+", merged)
+    cleaned_parts = [str(int(p)) if p.isdigit() else p for p in parts]
+    return "".join(cleaned_parts)
+
+
+# Backwards-compatible alias
+normalize_nepali_plate = normalise_plate
 
 
 def format_plate_display(raw: str) -> str:
