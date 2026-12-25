@@ -1,6 +1,46 @@
 {
   "presets": [
     {
+      "id": "preset_053b49e6",
+      "label": "agh_src1_hrc0_2.mp4",
+      "source_key": "agh_src1_hrc0_2.mp4",
+      "updated_at": "2026-12-25T10:16:39+05:45",
+      "zones": [
+        {
+          "id": "z_xn4zi1",
+          "code": "Z1",
+          "name": "No Parking 1",
+          "zone_type": "no_parking",
+          "warn_seconds": 60,
+          "warn_minutes": 1.0,
+          "visible": true,
+          "closed": true,
+          "polygon": [
+            [
+              0.5461,
+              0.2056
+            ],
+            [
+              0.9152,
+              0.176
+            ],
+            [
+              0.9266,
+              0.7226
+            ],
+            [
+              0.5575,
+              0.7337
+            ],
+            [
+              0.545,
+              0.2425
+            ]
+          ]
+        }
+      ]
+    },
+    {
       "id": "preset_b5ae41ca",
       "label": "Expensive one! ••••#wheelsofnepal #honda #typer #supercarsnepal #nepal.mp4",
       "source_key": "Expensive one! ••••#wheelsofnepal #honda #typer #supercarsnepal #nepal.mp4",
