@@ -168,6 +168,16 @@ def analyze_video_pipeline(
     def _cancelled() -> bool:
         return cancel_event is not None and cancel_event.is_set()
 
+    if not zones:
+        zones = [
+            Zone(
+                code="no_parking_full",
+                zone_type="no_parking",
+                points=[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+                allowed_minutes=0.0,
+            )
+        ]
+
     out_dir.mkdir(parents=True, exist_ok=True)
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
