@@ -1,7 +1,9 @@
-// "Where do you want to go?" destination parking finder on the landing page.
+// Destination parking finder + full Kathmandu parking map on the home page.
 
 let destMap = null;
 let destLayer = null;
+let allSpotsLayer = null;
+let allParkingCache = [];
 let lastDest = null;
 let activeSuggestionIdx = -1;
 
@@ -9,6 +11,7 @@ function ensureDestMap() {
   if (destMap) return destMap;
   destMap = PPMap.createOsmMap("dest-map", { center: [27.702, 85.32], zoom: 13 });
   if (!destMap) return null;
+  allSpotsLayer = L.layerGroup().addTo(destMap);
   destLayer = L.layerGroup().addTo(destMap);
 
   destMap.on("click", (e) => {
@@ -17,6 +20,22 @@ function ensureDestMap() {
     pickDestination(label, e.latlng.lat, e.latlng.lng);
   });
   return destMap;
+}
+
+async function renderAllParkingPins() {
+  const map = ensureDestMap();
+  if (!map || !allSpotsLayer) return;
+  try {
+    if (!allParkingCache.length) {
+      allParkingCache = await PP.api("/api/parking");
+    }
+    allSpotsLayer.clearLayers();
+    allParkingCache.forEach((s) => {
+      L.marker([s.lat, s.lng], { icon: PPMap.parkingIcon(s) })
+        .bindPopup(PPMap.parkingPopupHtml(s))
+        .addTo(allSpotsLayer);
+    });
+  } catch {}
 }
 
 function formatDistance(meters) {
@@ -120,21 +139,20 @@ async function pickDestination(name, lat, lng) {
         const walkLabel = lang === "ne" ? `${s.walk_min} मि. हिँडाइ` : `${s.walk_min} min walk`;
         return `
           <article class="dest-spot-card ${free ? "is-free" : "is-full"}">
-            <div class="dest-spot-rank">${idx + 1}</div>
-            <div class="dest-spot-body">
-              <div class="dest-spot-head">
-                <strong>${PP.escapeHtml(PP.cleanLabel(s.name))}</strong>
-                <span class="badge ${free ? "badge-free" : "badge-full"}">
-                  ${free ? (lang === "ne" ? "खाली" : "Free") : (lang === "ne" ? "भरि" : "Full")}
-                </span>
-              </div>
-              <div class="dest-spot-meta">
-                <span>${formatDistance(s.distance_m)} · ${walkLabel}</span>
-                <span>${s.free_spots}/${s.capacity} ${lang === "ne" ? "खाली" : "open"}</span>
-              </div>
+            <div class="dest-spot-head">
+              <span class="p-sign is-sm ${free ? "is-free" : "is-full"}">${idx + 1}</span>
+              <strong style="flex:1;">${PP.escapeHtml(PP.cleanLabel(s.name))}</strong>
+              <span class="badge ${free ? "badge-free" : "badge-full"}">
+                ${free ? (lang === "ne" ? "खाली" : "Free") : (lang === "ne" ? "भरि" : "Full")}
+              </span>
+            </div>
+            <div class="dest-spot-meta">
+              <span>${formatDistance(s.distance_m)}</span>
+              <span>${walkLabel}</span>
+              <span>${s.free_spots}/${s.capacity} ${lang === "ne" ? "खाली" : "open"}</span>
             </div>
             <a class="btn btn-secondary btn-sm" href="${dirUrl}" target="_blank" rel="noopener">
-              ${lang === "ne" ? "बाटो" : "Directions"}
+              ${lang === "ne" ? "बाटो हेर्नुहोस् →" : "Directions →"}
             </a>
           </article>
         `;
@@ -158,14 +176,14 @@ async function pickDestination(name, lat, lng) {
             [s.lat, s.lng],
           ],
           {
-            color: s.is_free ? "#18794e" : "#b42318",
+            color: s.is_free ? "#137a4d" : "#9e1b32",
             weight: 2.5,
-            opacity: 0.65,
+            opacity: 0.72,
             dashArray: "6 6",
           }
         ).addTo(destLayer);
 
-        L.marker([s.lat, s.lng], { icon: PPMap.parkingIcon(s, idx + 1) })
+        L.marker([s.lat, s.lng], { icon: PPMap.parkingIcon(s, idx + 1), zIndexOffset: 300 })
           .bindPopup(PPMap.parkingPopupHtml(s, { fromLat: lat, fromLng: lng }))
           .addTo(destLayer);
       });
@@ -212,6 +230,7 @@ function initHomeFinder() {
   if (!input || !findBtn) return;
 
   ensureDestMap();
+  renderAllParkingPins();
 
   input.addEventListener("focus", () => showSuggestions(getMatches(input.value)));
   input.addEventListener("input", () => {

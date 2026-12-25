@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Park Prahari</title>
+  <title>Park Prahari — Warn first, fine only when it's fair</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="vendor/leaflet.css" />
@@ -18,7 +18,7 @@
           <small>पार्क प्रहरी</small>
         </span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary navigation">
         <a href="index.html" class="active" data-i18n="nav_home">Home</a>
         <a href="parking.html" data-i18n="nav_parking">Parking</a>
         <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
@@ -36,79 +36,481 @@
     </div>
   </header>
 
-  <main class="container">
-    <section class="hero-simple">
-      <div class="hero-brand-row">
-        <img src="assets/logo.png" alt="Park Prahari" class="hero-logo" onerror="this.style.display='none'" />
-        <div>
-          <h1>Park Prahari</h1>
-          <p class="hero-tagline" data-i18n="brand_tagline">Warn first, fine only when it's fair.</p>
+  <main>
+    <!-- 1. Hero: Illustrated Kathmandu street that tidies itself + signboard search -->
+    <section class="home-hero">
+      <div class="hero-inner">
+        <div class="hero-top">
+          <div class="hero-brand-row">
+            <img src="assets/logo.png" alt="Park Prahari" class="hero-logo" onerror="this.style.display='none'" />
+            <span class="hero-kicker">
+              <span class="p-sign is-sm" aria-hidden="true">P</span>
+              <span data-i18n="brand_tagline">Warn first, fine only when it's fair.</span>
+            </span>
+          </div>
+          <h1 data-i18n="hero_headline">Find parking before you drive. Fair enforcement when you can't.</h1>
+          <p class="hero-sub" data-i18n="hero_lead">
+            A Kathmandu street platform that clears footpaths by guiding drivers to open legal parking first.
+          </p>
+        </div>
+
+        <!-- Interactive SVG street scene -->
+        <div class="street-stage" id="street-stage">
+          <svg
+            class="street-svg"
+            viewBox="0 0 1120 410"
+            role="img"
+            aria-label="Illustration of a Kathmandu street transforming from bikes blocking the footpath to orderly parking bays and a clear walking path"
+          >
+            <defs>
+              <linearGradient id="ppSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d7e6f7" />
+                <stop offset="65%" stop-color="#fbe6be" />
+                <stop offset="100%" stop-color="#f7d7a3" />
+              </linearGradient>
+              <linearGradient id="ppHill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#5d7ea8" stop-opacity="0.55" />
+                <stop offset="100%" stop-color="#8ca5c5" stop-opacity="0.25" />
+              </linearGradient>
+            </defs>
+
+            <!-- Sky & distant Himalayan ridge -->
+            <rect width="1120" height="410" fill="url(#ppSky)" />
+            <circle cx="945" cy="78" r="38" fill="#f7c852" opacity="0.65" />
+            <path d="M0 198 L140 132 L240 172 L365 112 L485 166 L615 118 L735 168 L885 106 L1010 158 L1120 124 L1120 260 L0 260 Z" fill="url(#ppHill)" />
+            <path d="M365 112 L344 134 L365 129 L386 135 Z M885 106 L863 129 L885 124 L909 130 Z" fill="#fffdf8" opacity="0.72" />
+
+            <!-- Pagoda temple silhouette behind left buildings -->
+            <g transform="translate(465, 62)">
+              <rect x="46" y="138" width="98" height="72" fill="#923828" />
+              <path d="M18 142 Q95 124 172 142 L162 152 L28 152 Z" fill="#4f221b" />
+              <rect x="58" y="96" width="74" height="44" fill="#a84432" />
+              <path d="M30 98 Q95 82 160 98 L150 108 L40 108 Z" fill="#5e291f" />
+              <rect x="70" y="64" width="50" height="32" fill="#b94f3a" />
+              <path d="M46 66 Q95 52 144 66 L136 74 L54 74 Z" fill="#4f221b" />
+              <rect x="92" y="34" width="6" height="24" fill="#e6a825" />
+              <polygon points="95,18 89,36 101,36" fill="#f2b632" />
+              <!-- Small wooden window -->
+              <rect x="82" y="156" width="26" height="22" rx="2" fill="#3a1f16" />
+              <path d="M82 167 H108 M95 156 V178" stroke="#c89660" stroke-width="1.8" />
+            </g>
+
+            <!-- Brick shopfronts row -->
+            <!-- Building 1 (left) -->
+            <g>
+              <rect x="20" y="114" width="228" height="170" fill="#a94632" stroke="#6d2a1d" stroke-width="2" />
+              <path d="M6 118 Q134 98 262 118 L250 130 L18 130 Z" fill="#4a2219" />
+              <!-- Ankhi jhyal carved windows -->
+              <g transform="translate(52,146)">
+                <rect width="58" height="46" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="3" />
+                <path d="M0 23 H58 M29 0 V46 M14 0 V46 M44 0 V46 M0 11 H58 M0 35 H58" stroke="#9e6d3d" stroke-width="1.4" />
+              </g>
+              <g transform="translate(158,146)">
+                <rect width="58" height="46" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="3" />
+                <path d="M0 23 H58 M29 0 V46 M14 0 V46 M44 0 V46 M0 11 H58 M0 35 H58" stroke="#9e6d3d" stroke-width="1.4" />
+              </g>
+              <rect x="34" y="210" width="200" height="22" rx="3" fill="#13386b" />
+              <text x="134" y="225" text-anchor="middle" fill="#f7cf6c" font-size="11" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">CHIYA &amp; BOOKS</text>
+              <rect x="44" y="232" width="180" height="52" fill="#e9dec9" stroke="#6d2a1d" stroke-width="2" />
+              <rect x="92" y="242" width="38" height="42" fill="#703d2a" />
+              <rect x="148" y="242" width="56" height="28" fill="#89a8c9" stroke="#6d2a1d" stroke-width="2" />
+            </g>
+
+            <!-- Building 2 (mid-left) -->
+            <g>
+              <rect x="256" y="138" width="204" height="146" fill="#c35b3d" stroke="#78301f" stroke-width="2" />
+              <path d="M244 142 Q358 124 472 142 L462 152 L254 152 Z" fill="#52261c" />
+              <g transform="translate(284,166)">
+                <rect width="52" height="36" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="3" />
+                <path d="M0 18 H52 M26 0 V36 M13 0 V36 M39 0 V36" stroke="#9e6d3d" stroke-width="1.4" />
+              </g>
+              <g transform="translate(380,166)">
+                <rect width="52" height="36" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="3" />
+                <path d="M0 18 H52 M26 0 V36 M13 0 V36 M39 0 V36" stroke="#9e6d3d" stroke-width="1.4" />
+              </g>
+              <rect x="272" y="212" width="172" height="20" rx="3" fill="#9e1b32" />
+              <text x="358" y="226" text-anchor="middle" fill="#fffdf8" font-size="10.5" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">NEW ROAD STORE</text>
+              <rect x="276" y="232" width="164" height="52" fill="#f1e7d3" stroke="#78301f" stroke-width="2" />
+              <rect x="330" y="242" width="54" height="42" fill="#6b3a26" />
+            </g>
+
+            <!-- Building 3 (right, overlooking parking bays) -->
+            <g>
+              <rect x="668" y="122" width="218" height="162" fill="#b44f37" stroke="#6f2d1e" stroke-width="2" />
+              <path d="M654 126 Q777 104 900 126 L888 138 L666 138 Z" fill="#4c231a" />
+              <g transform="translate(698,154)">
+                <rect width="58" height="42" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="3" />
+                <path d="M0 21 H58 M29 0 V42 M14 0 V42 M44 0 V42 M0 10 H58 M0 32 H58" stroke="#9e6d3d" stroke-width="1.4" />
+              </g>
+              <g transform="translate(796,154)">
+                <rect width="58" height="42" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="3" />
+                <path d="M0 21 H58 M29 0 V42 M14 0 V42 M44 0 V42 M0 10 H58 M0 32 H58" stroke="#9e6d3d" stroke-width="1.4" />
+              </g>
+              <rect x="688" y="208" width="178" height="22" rx="3" fill="#137a4d" />
+              <text x="777" y="223" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">P  PARKING BAY</text>
+              <rect x="688" y="230" width="178" height="54" fill="#ebe0cb" stroke="#6f2d1e" stroke-width="2" />
+              <rect x="706" y="242" width="142" height="42" fill="#d9e7df" stroke="#137a4d" stroke-width="2" />
+            </g>
+
+            <!-- Building 4 (far right) -->
+            <g>
+              <rect x="896" y="140" width="204" height="144" fill="#9c4130" stroke="#62261a" stroke-width="2" />
+              <path d="M884 144 Q998 126 1112 144 L1102 154 L894 154 Z" fill="#4a2219" />
+              <rect x="926" y="168" width="44" height="38" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="2.5" />
+              <rect x="1018" y="168" width="44" height="38" rx="3" fill="#3c1e16" stroke="#d5a36c" stroke-width="2.5" />
+              <rect x="916" y="216" width="164" height="20" rx="3" fill="#13386b" />
+              <text x="998" y="230" text-anchor="middle" fill="#fffdf8" font-size="10.5" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">PHARMACY</text>
+              <rect x="916" y="236" width="164" height="48" fill="#eee3ce" stroke="#62261a" stroke-width="2" />
+            </g>
+
+            <!-- Utility poles & tangled overhead wires -->
+            <rect x="16" y="62" width="9" height="232" fill="#414b59" />
+            <rect x="614" y="68" width="9" height="226" fill="#414b59" />
+            <rect x="1092" y="64" width="9" height="230" fill="#414b59" />
+            <g class="scene-wires-tangled" fill="none" stroke="#26303d" stroke-linecap="round">
+              <path d="M20 76 Q190 128 360 94 T618 82 Q835 126 1096 76" stroke-width="2" />
+              <path d="M20 88 Q210 142 390 102 T618 96 Q860 142 1096 90" stroke-width="1.6" />
+              <path d="M20 96 Q150 156 310 108 T618 106 Q800 150 1096 98" stroke-width="1.4" />
+              <path d="M20 82 C130 132 180 78 270 122 C360 162 500 92 618 88" stroke-width="1.4" />
+            </g>
+
+            <!-- Footpath & curb -->
+            <rect x="0" y="284" width="1120" height="52" fill="#e6d8c0" />
+            <path d="M0 284 H1120" stroke="#c3b191" stroke-width="2" />
+            <path d="M0 328 H1120" stroke="#b9a482" stroke-width="8" />
+            <!-- Footpath paving tiles -->
+            <g stroke="#d3c3a7" stroke-width="1.5">
+              <line x1="90" y1="284" x2="72" y2="324" />
+              <line x1="180" y1="284" x2="162" y2="324" />
+              <line x1="270" y1="284" x2="252" y2="324" />
+              <line x1="360" y1="284" x2="342" y2="324" />
+              <line x1="450" y1="284" x2="432" y2="324" />
+              <line x1="540" y1="284" x2="522" y2="324" />
+              <line x1="630" y1="284" x2="612" y2="324" />
+              <line x1="720" y1="284" x2="702" y2="324" />
+              <line x1="810" y1="284" x2="792" y2="324" />
+              <line x1="900" y1="284" x2="882" y2="324" />
+              <line x1="990" y1="284" x2="972" y2="324" />
+            </g>
+
+            <!-- Road -->
+            <rect x="0" y="332" width="1120" height="78" fill="#3a4556" />
+            <line x1="28" y1="376" x2="1092" y2="376" stroke="#f2d68b" stroke-width="4" stroke-dasharray="28 24" opacity="0.7" />
+
+            <!-- Marked legal parking bays on the right (highlighted when tidy) -->
+            <g class="scene-p-glow">
+              <rect x="668" y="336" width="388" height="58" rx="4" fill="#137a4d" opacity="0.28" />
+              <g stroke="#fffdf8" stroke-width="3" fill="none">
+                <line x1="668" y1="336" x2="668" y2="394" />
+                <line x1="765" y1="336" x2="765" y2="394" />
+                <line x1="862" y1="336" x2="862" y2="394" />
+                <line x1="959" y1="336" x2="959" y2="394" />
+                <line x1="1056" y1="336" x2="1056" y2="394" />
+              </g>
+            </g>
+
+            <!-- No Parking sign on left footpath -->
+            <g transform="translate(56, 206)">
+              <rect x="18" y="28" width="5" height="90" fill="#4f5b6b" />
+              <circle cx="20.5" cy="20" r="20" fill="#fff" stroke="#9e1b32" stroke-width="5" />
+              <text x="20.5" y="27" text-anchor="middle" fill="#1a2433" font-size="18" font-weight="800" font-family="Bricolage Grotesque, sans-serif">P</text>
+              <line x1="7" y1="7" x2="34" y2="33" stroke="#9e1b32" stroke-width="4.5" stroke-linecap="round" />
+            </g>
+
+            <!-- P Parking sign on right bay -->
+            <g transform="translate(674, 204)" class="scene-p-glow">
+              <rect x="19" y="34" width="5" height="86" fill="#4f5b6b" />
+              <rect x="0" y="0" width="44" height="44" rx="9" fill="#137a4d" stroke="#fff" stroke-width="3" />
+              <text x="22" y="31" text-anchor="middle" fill="#fff" font-size="28" font-weight="800" font-family="Bricolage Grotesque, sans-serif">P</text>
+            </g>
+
+            <!-- Chaos clutter on footpath (fades out as street tidies) -->
+            <g class="scene-clutter">
+              <rect x="38" y="302" width="30" height="22" rx="3" fill="#c98e46" stroke="#7d5320" stroke-width="1.5" />
+              <rect x="74" y="310" width="22" height="14" rx="2" fill="#e0b26b" stroke="#7d5320" stroke-width="1.5" />
+              <circle cx="525" cy="316" r="7" fill="#9e1b32" />
+              <rect x="518" y="302" width="14" height="16" rx="2" fill="#d99116" />
+              <path d="M510 318 L544 318 L540 326 L514 326 Z" fill="#6d4c2d" />
+              <!-- Red warning zig-zag under messy bikes -->
+              <rect x="108" y="321" width="380" height="6" rx="3" fill="#9e1b32" opacity="0.65" />
+            </g>
+
+            <!-- Clean footpath bollard & accent strip (fades in) -->
+            <g class="scene-tidy">
+              <rect x="108" y="323" width="490" height="5" rx="2" fill="#137a4d" opacity="0.85" />
+              <rect x="148" y="300" width="8" height="24" rx="3" fill="#13386b" />
+              <rect x="148" y="304" width="8" height="4" fill="#f2b632" />
+              <rect x="308" y="300" width="8" height="24" rx="3" fill="#13386b" />
+              <rect x="308" y="304" width="8" height="4" fill="#f2b632" />
+              <rect x="468" y="300" width="8" height="24" rx="3" fill="#13386b" />
+              <rect x="468" y="304" width="8" height="4" fill="#f2b632" />
+            </g>
+
+            <!-- 4 bikes/scooters that roll off the footpath into marked bays -->
+            <g class="scene-bike scene-bike-1">
+              <g transform="translate(115, 290)">
+                <circle cx="14" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <circle cx="52" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <path d="M12 31 L24 18 H40 L52 31" stroke="#9e1b32" stroke-width="5" stroke-linecap="round" fill="none" />
+                <rect x="20" y="13" width="18" height="6" rx="3" fill="#0b2244" />
+                <path d="M40 18 L47 4" stroke="#13386b" stroke-width="3.5" stroke-linecap="round" />
+                <circle cx="48" cy="14" r="3" fill="#f2b632" />
+              </g>
+            </g>
+            <g class="scene-bike scene-bike-2">
+              <g transform="translate(215, 294)">
+                <circle cx="14" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <circle cx="52" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <path d="M12 30 Q28 15 44 20 L52 31" stroke="#13386b" stroke-width="5" stroke-linecap="round" fill="none" />
+                <rect x="18" y="15" width="16" height="6" rx="3" fill="#3b2c20" />
+                <path d="M42 18 L48 5" stroke="#4f5b6b" stroke-width="3.5" stroke-linecap="round" />
+              </g>
+            </g>
+            <g class="scene-bike scene-bike-3">
+              <g transform="translate(320, 292)">
+                <circle cx="14" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <circle cx="52" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <path d="M12 31 L25 17 H39 L52 31" stroke="#d48912" stroke-width="5" stroke-linecap="round" fill="none" />
+                <rect x="20" y="13" width="18" height="6" rx="3" fill="#1a2433" />
+                <path d="M40 17 L47 4" stroke="#13386b" stroke-width="3.5" stroke-linecap="round" />
+              </g>
+            </g>
+            <g class="scene-bike scene-bike-4">
+              <g transform="translate(422, 290)">
+                <circle cx="14" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <circle cx="52" cy="34" r="9" fill="#1a2433" stroke="#fff" stroke-width="2" />
+                <path d="M12 31 Q26 16 41 19 L52 31" stroke="#137a4d" stroke-width="5" stroke-linecap="round" fill="none" />
+                <rect x="18" y="14" width="17" height="6" rx="3" fill="#0b2244" />
+                <path d="M41 18 L48 5" stroke="#4f5b6b" stroke-width="3.5" stroke-linecap="round" />
+              </g>
+            </g>
+
+            <!-- Person walking comfortably along the cleared footpath -->
+            <g class="scene-walker" transform="translate(290, 250)">
+              <circle cx="20" cy="14" r="9" fill="#3a2a24" />
+              <path d="M12 26 Q20 22 28 26 L32 52 H8 Z" fill="#9e1b32" />
+              <path d="M14 52 L10 74 M26 52 L32 74" stroke="#13386b" stroke-width="5" stroke-linecap="round" />
+              <path d="M10 30 L2 44 M30 30 L38 42" stroke="#d48912" stroke-width="4" stroke-linecap="round" />
+              <rect x="33" y="38" width="10" height="12" rx="2" fill="#f2b632" />
+            </g>
+
+            <!-- Mid-transition warning bubble -->
+            <g class="scene-warn-bubble" transform="translate(465, 196)">
+              <rect x="0" y="0" width="210" height="58" rx="12" fill="#0b2244" stroke="#f2b632" stroke-width="2.5" />
+              <polygon points="48,58 64,58 54,70" fill="#0b2244" stroke="#f2b632" stroke-width="2" />
+              <rect x="12" y="12" width="26" height="26" rx="6" fill="#137a4d" />
+              <text x="25" y="31" text-anchor="middle" fill="#fff" font-size="16" font-weight="800" font-family="Bricolage Grotesque, sans-serif">P</text>
+              <text x="48" y="25" fill="#f7cf6c" font-size="12" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">5 min warning sent</text>
+              <text x="48" y="42" fill="#e6eef9" font-size="11" font-family="Plus Jakarta Sans, sans-serif">Move to bay 120m away</text>
+            </g>
+          </svg>
+
+          <div class="scene-controls">
+            <button type="button" class="scene-label-btn is-active" id="scene-btn-chaos" data-i18n="scene_chaos">Street chaos</button>
+            <div class="scene-slider-wrap">
+              <input
+                type="range"
+                id="scene-slider"
+                class="scene-slider"
+                min="0"
+                max="100"
+                value="8"
+                aria-label="Slide between street chaos and Park Prahari street"
+              />
+            </div>
+            <button type="button" class="scene-label-btn" id="scene-btn-clean" data-i18n="scene_clean">Park Prahari street</button>
+          </div>
+        </div>
+
+        <!-- Shop-signboard search card -->
+        <div class="signboard-card" id="find-parking">
+          <div class="signboard-head">
+            <div>
+              <h2 data-i18n="dest_heading">Where do you want to go? We'll sort out your parking.</h2>
+              <p data-i18n="dest_sub">Search a Kathmandu landmark, use your location, or tap the map below.</p>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="parking.html" data-i18n="nav_parking">Parking</a>
+          </div>
+
+          <div class="dest-search-row">
+            <div class="dest-input-wrap">
+              <span class="search-p-badge" aria-hidden="true">P</span>
+              <input
+                type="text"
+                id="dest-search-input"
+                autocomplete="off"
+                aria-label="Destination in Kathmandu"
+                data-i18n-placeholder="dest_placeholder"
+                placeholder="Thamel, Ason, Civil Mall, Bir Hospital..."
+              />
+              <div id="dest-suggestions" class="dest-suggestions" style="display:none;"></div>
+            </div>
+            <button type="button" class="btn btn-primary" id="dest-find-btn" data-i18n="dest_find_btn">Find parking</button>
+            <button type="button" class="btn btn-secondary" id="dest-gps-btn" data-i18n="dest_use_loc">Use my location</button>
+          </div>
+
+          <div class="dest-quick-chips">
+            <button type="button" class="dest-chip" data-quick-place="Thamel">Thamel</button>
+            <button type="button" class="dest-chip" data-quick-place="Ason">Ason</button>
+            <button type="button" class="dest-chip" data-quick-place="New Road">New Road</button>
+            <button type="button" class="dest-chip" data-quick-place="Civil Mall">Civil Mall</button>
+            <button type="button" class="dest-chip" data-quick-place="Boudhanath Stupa">Boudha</button>
+          </div>
+
+          <div id="dest-status-msg" class="dest-status-note" style="display:none;"></div>
+          <div id="dest-results" class="dest-cards-grid"></div>
         </div>
       </div>
-      <p class="hero-lead" data-i18n="hero_lead">
-        Find legal parking in Kathmandu and handle parking warnings fairly, in Nepali and English.
-      </p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
-        <a class="btn btn-secondary" href="officer.html" data-i18n="cta_officer">Officer Dashboard</a>
+
+      <!-- Subtle temple-roof curve transition -->
+      <svg class="temple-curve" viewBox="0 0 1440 36" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,36 L0,18 Q360,0 720,18 Q1080,36 1440,12 L1440,36 Z" fill="#faf4e8" />
+      </svg>
+    </section>
+
+    <!-- 2. Parking across Kathmandu -->
+    <section class="section-block reveal">
+      <div class="section-inner">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="map_section_title">Parking across Kathmandu</h2>
+            <p data-i18n="map_section_sub">Green P markers are open. Red P markers are full. Tap any pin for directions.</p>
+          </div>
+          <div class="free-counter-box" aria-live="polite">
+            <span class="p-sign is-free" aria-hidden="true">P</span>
+            <span class="free-counter-num" id="home-free-count">—</span>
+            <span class="free-counter-label" data-i18n="free_spots_label">open lots right now</span>
+          </div>
+        </div>
+
+        <div class="card" style="padding:12px;">
+          <div id="dest-map" class="pp-map" style="height:430px;"></div>
+        </div>
       </div>
     </section>
 
-    <section class="card dest-finder-card" id="find-parking">
-      <div class="dest-header">
-        <div>
-          <h2 data-i18n="dest_heading">Where do you want to go?</h2>
-          <p data-i18n="dest_sub">Search a place in Kathmandu, use your location, or tap the map.</p>
+    <!-- 3. How it works: street-map style path -->
+    <section class="section-block is-alt reveal">
+      <div class="section-inner">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="how_title">How it works</h2>
+            <p data-i18n="how_sub">Four stops from street check to fair review.</p>
+          </div>
+          <a class="btn btn-himal btn-sm" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
         </div>
-        <a class="btn btn-secondary btn-sm" href="parking.html" data-i18n="nav_parking">Parking</a>
-      </div>
 
-      <div class="dest-search-row">
-        <div class="dest-input-wrap">
-          <input
-            type="text"
-            id="dest-search-input"
-            autocomplete="off"
-            data-i18n-placeholder="dest_placeholder"
-            placeholder="Thamel, Ason, Civil Mall, Bir Hospital..."
-          />
-          <div id="dest-suggestions" class="dest-suggestions" style="display:none;"></div>
-        </div>
-        <button type="button" class="btn btn-primary" id="dest-find-btn" data-i18n="dest_find_btn">Find parking</button>
-        <button type="button" class="btn btn-secondary" id="dest-gps-btn" data-i18n="dest_use_loc">Use my location</button>
-      </div>
-
-      <div class="dest-quick-chips">
-        <button type="button" class="dest-chip" data-quick-place="Thamel">Thamel</button>
-        <button type="button" class="dest-chip" data-quick-place="Ason">Ason</button>
-        <button type="button" class="dest-chip" data-quick-place="New Road">New Road</button>
-        <button type="button" class="dest-chip" data-quick-place="Civil Mall">Civil Mall</button>
-        <button type="button" class="dest-chip" data-quick-place="Boudhanath Stupa">Boudha</button>
-      </div>
-
-      <div id="dest-status-msg" class="dest-status-note" style="display:none;"></div>
-
-      <div class="dest-layout">
-        <div id="dest-results" class="dest-results-list"></div>
-        <div>
-          <div id="dest-map" class="pp-map" style="height:360px;"></div>
+        <div class="road-path">
+          <article class="road-stop">
+            <div class="road-stop-pin" aria-hidden="true">1</div>
+            <h3 data-i18n="how_1_title">Watch</h3>
+            <p data-i18n="how_1_body">Spots vehicles parked on footpaths or in no-parking zones.</p>
+          </article>
+          <article class="road-stop">
+            <div class="road-stop-pin" aria-hidden="true">2</div>
+            <h3 data-i18n="how_2_title">Warn</h3>
+            <p data-i18n="how_2_body">Sends a polite Nepali and English alert with 5 minutes to move.</p>
+          </article>
+          <article class="road-stop">
+            <div class="road-stop-pin" aria-hidden="true">3</div>
+            <h3 data-i18n="how_3_title">Guide</h3>
+            <p data-i18n="how_3_body">Shares the closest open legal parking spots on the map.</p>
+          </article>
+          <article class="road-stop">
+            <div class="road-stop-pin" aria-hidden="true">4</div>
+            <h3 data-i18n="how_4_title">Verify</h3>
+            <p data-i18n="how_4_body">An officer reviews the photo before any fine is approved.</p>
+          </article>
         </div>
       </div>
     </section>
 
-    <section class="goals-grid">
-      <article class="goal-card">
-        <h3 data-i18n="goal_1_title">Enforce fairly</h3>
-        <p data-i18n="goal_1_body">Drivers get a warning and time to move before an officer reviews anything.</p>
-      </article>
-      <article class="goal-card">
-        <h3 data-i18n="goal_2_title">Guide to parking</h3>
-        <p data-i18n="goal_2_body">Every alert includes nearby open parking spots and walking distance.</p>
-      </article>
-      <article class="goal-card">
-        <h3 data-i18n="goal_3_title">Plan with data</h3>
-        <p data-i18n="goal_3_body">Confirmed reports map repeat problem areas for weekly city planning.</p>
-      </article>
+    <!-- 4. Three Goals -->
+    <section class="section-block reveal">
+      <div class="section-inner">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="goals_title">Three goals</h2>
+          </div>
+        </div>
+
+        <div class="goals-grid">
+          <article class="goal-card">
+            <div class="goal-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#13386b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 4 L23 8 V15 C23 20 18.5 23.5 14 25 C9.5 23.5 5 20 5 15 V8 Z" />
+                <path d="M10 14.5 L13 17.5 L18.5 11.5" stroke="#137a4d" />
+              </svg>
+            </div>
+            <h3 data-i18n="goal_1_title">Enforce Fairly</h3>
+            <p data-i18n="goal_1_body">Warn first, give time to move, and keep a human officer in charge.</p>
+          </article>
+
+          <article class="goal-card">
+            <div class="goal-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#137a4d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="14" cy="12" r="7" />
+                <path d="M14 19 V25" />
+                <path d="M12 14.5 V9.5 H14.5 C16 9.5 16.5 10.2 16.5 11 C16.5 11.8 16 12.5 14.5 12.5 H12" />
+              </svg>
+            </div>
+            <h3 data-i18n="goal_2_title">Guide Smartly</h3>
+            <p data-i18n="goal_2_body">Point drivers to nearby open bays instead of leaving them guessing.</p>
+          </article>
+
+          <article class="goal-card">
+            <div class="goal-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#9e1b32" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 22 H24" />
+                <rect x="6" y="14" width="4" height="8" rx="1" />
+                <rect x="12" y="9" width="4" height="13" rx="1" />
+                <rect x="18" y="5" width="4" height="17" rx="1" />
+              </svg>
+            </div>
+            <h3 data-i18n="goal_3_title">Plan with Data</h3>
+            <p data-i18n="goal_3_body">Turn approved reports into heatmaps and weekly city summaries.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Heatmap teaser for officials -->
+    <section class="section-block reveal" style="padding-top:8px;">
+      <div class="section-inner">
+        <div class="heatmap-teaser">
+          <div>
+            <h2 data-i18n="teaser_title">For city officials: see where problems repeat</h2>
+            <p data-i18n="teaser_body">Approved cases roll into a live Kathmandu heatmap and a printable 7-day report.</p>
+            <div class="heatmap-teaser-stats">
+              <div>
+                <strong id="teaser-pending-count">—</strong>
+                <span data-i18n="teaser_pending">Pending review</span>
+              </div>
+              <div>
+                <strong id="teaser-approved-count">—</strong>
+                <span data-i18n="teaser_approved">Approved</span>
+              </div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <a class="btn btn-primary" href="heatmap.html" data-i18n="teaser_cta">Open Hotspot Map</a>
+              <a class="btn btn-secondary" href="report.html" data-i18n="nav_report">Weekly Report</a>
+            </div>
+          </div>
+
+          <svg class="teaser-map-svg" viewBox="0 0 320 190" aria-hidden="true">
+            <path d="M0 40 H320 M0 100 H320 M0 155 H320 M65 0 V190 M155 0 V190 M245 0 V190" stroke="rgba(255,255,255,0.1)" stroke-width="2" />
+            <circle cx="96" cy="78" r="38" fill="#f2b632" opacity="0.22" />
+            <circle cx="96" cy="78" r="20" fill="#9e1b32" opacity="0.6" />
+            <circle cx="212" cy="112" r="46" fill="#d48912" opacity="0.2" />
+            <circle cx="212" cy="112" r="24" fill="#9e1b32" opacity="0.55" />
+            <circle cx="155" cy="52" r="24" fill="#f2b632" opacity="0.28" />
+            <rect x="44" y="128" width="20" height="20" rx="5" fill="#137a4d" />
+            <text x="54" y="143" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">P</text>
+            <rect x="256" y="42" width="20" height="20" rx="5" fill="#137a4d" />
+            <text x="266" y="57" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">P</text>
+          </svg>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -123,6 +525,7 @@
   <script src="js/common.js"></script>
   <script src="js/map-utils.js"></script>
   <script src="js/kathmandu-places.js"></script>
+  <script src="js/home-scene.js"></script>
   <script src="js/home-finder.js"></script>
 </body>
 </html>
