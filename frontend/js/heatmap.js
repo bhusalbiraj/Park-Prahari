@@ -69,12 +69,12 @@ async function loadHeatmap() {
         });
         L.marker([z.lat, z.lng], { icon })
           .bindPopup(
-            `<div style="min-width:190px;font-family:Poppins,Noto Sans Devanagari,sans-serif;">
-               <strong style="color:#143a6b;">${PP.escapeHtml(z.code)} · ${PP.escapeHtml(z.name)}</strong><br/>
+            `<div style="min-width:190px;font-family:'Plus Jakarta Sans','Noto Sans Devanagari',sans-serif;">
+               <strong style="color:#13386b;">${PP.escapeHtml(z.code)} · ${PP.escapeHtml(z.name)}</strong><br/>
                <span style="font-size:12px;color:#556;">${PP.escapeHtml(z.location)}</span><hr style="border:none;border-top:1px solid #eee;margin:6px 0;"/>
                <span style="font-size:12px;">Type: <b>${PP.zoneLabel(z.zone_type)}</b><br/>
                Approved: <b>${z.approved_count}</b> · Pending: <b>${z.pending_count}</b><br/>
-               Auto-cancelled: <b>${z.cancelled_count}</b></span>
+               Cancelled: <b>${z.cancelled_count}</b></span>
              </div>`
           )
           .addTo(markerGroup);

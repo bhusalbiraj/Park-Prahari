@@ -35,7 +35,13 @@ function setProgress(pct, text) {
   const clamped = Math.max(0, Math.min(100, Math.round(Number(pct || 0))));
   if (wrap) wrap.style.display = "block";
   if (bar) bar.style.width = `${clamped}%`;
-  if (label && text != null) label.textContent = text;
+  if (label && text != null) {
+    if (clamped > 0 && clamped < 100 && !String(text).toLowerCase().startsWith("error") && !String(text).toLowerCase().startsWith("cancel")) {
+      label.innerHTML = PP.bayLoaderHtml(String(text));
+    } else {
+      label.textContent = text;
+    }
+  }
   if (pctEl) pctEl.textContent = `${clamped}%`;
 }
 

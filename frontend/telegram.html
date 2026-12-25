@@ -17,7 +17,7 @@
           <small>पार्क प्रहरी</small>
         </span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary navigation">
         <a href="index.html" data-i18n="nav_home">Home</a>
         <a href="parking.html" data-i18n="nav_parking">Parking</a>
         <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
@@ -38,7 +38,7 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <h1 data-i18n="tg_title">Link Telegram</h1>
+        <h1><span class="p-sign is-free" aria-hidden="true">P</span><span data-i18n="tg_title">Link Telegram</span></h1>
         <p data-i18n="tg_sub">Scan a QR code or open the bot link on your phone to receive parking warnings.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -64,7 +64,7 @@
         <span>Vehicles</span>
       </div>
       <div id="tg-owners-grid" class="tg-owners-grid">
-        <div class="empty-state">Loading vehicles...</div>
+        <div class="empty-state"><span class="pp-bay-loader" role="status"><span class="p-sign is-sm">P</span><span class="pp-bay-slots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Loading vehicles...</span></span></div>
       </div>
     </section>
   </main>

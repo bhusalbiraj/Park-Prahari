@@ -83,14 +83,14 @@ const PPMap = {
 
   parkingIcon(spot, rank = null) {
     const free = Boolean(spot.is_free);
-    const bg = free ? "#18794e" : "#b42318";
-    const ring = free ? "#ecfdf3" : "#fef3f2";
-    const label = rank != null ? `${rank}` : `P ${free ? spot.free_spots : 0}`;
+    const bg = free ? "#137a4d" : "#9e1b32";
+    const ring = free ? "#e2f5eb" : "#fcecef";
+    const label = rank != null ? `P${rank}` : `P ${free ? spot.free_spots : 0}`;
     return L.divIcon({
       className: "parking-pin-wrap",
       html: `<div class="pp-map-pin ${free ? "is-free" : "is-full"}" style="background:${bg};border-color:${ring};">${label}</div>`,
-      iconSize: [rank != null ? 28 : 44, 24],
-      iconAnchor: [rank != null ? 14 : 22, 12],
+      iconSize: [rank != null ? 36 : 46, 26],
+      iconAnchor: [rank != null ? 18 : 23, 13],
     });
   },
 
