@@ -135,6 +135,8 @@ def _score_candidate(cand: OCRCandidate, normalized: str) -> float:
     has_digit = any(ch.isdigit() for ch in normalized)
 
     score = cand.confidence
+    if cand.variant == "nepali_cnn" and has_alpha and has_digit:
+        score += 0.35
     if has_alpha and has_digit:
         score += 0.16
         if 7 <= compact_len <= 14:

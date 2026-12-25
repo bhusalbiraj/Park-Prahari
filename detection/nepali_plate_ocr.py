@@ -162,6 +162,31 @@ def _preprocess_char(char_img: np.ndarray) -> np.ndarray:
     return cv2.resize(blurred, (32, 32))
 
 
+def _validate_chars_position_main(sorted_list: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int, int]]:
+    if len(sorted_list) > 3:
+        x1_sum = sum(ch_x2 - ch_x1 for ch_x1, _, ch_x2, _ in sorted_list)
+        avg_w = x1_sum / len(sorted_list)
+        limit = avg_w * 1.75
+        for i in range(len(sorted_list) - 1):
+            if abs(sorted_list[i][0] - sorted_list[i + 1][0]) > limit:
+                return []
+    return sorted_list
+
+
+def _validate_chars_position(
+    segmented_characters: list[tuple[int, int, int, int]],
+    list_sorted: tuple[list, list, bool],
+) -> list[tuple[int, int, int, int]]:
+    upper_list, lower_list, is_2_row = list_sorted
+    if is_2_row:
+        if not (_validate_chars_position_main(upper_list) or _validate_chars_position_main(lower_list)):
+            return []
+    else:
+        if not _validate_chars_position_main(segmented_characters):
+            return []
+    return segmented_characters
+
+
 def read_nepali_plate(plate_crop: np.ndarray) -> tuple[str, float] | None:
     """Run Nepali character segmentation + CNN classification on a plate crop.
 
@@ -180,14 +205,22 @@ def read_nepali_plate(plate_crop: np.ndarray) -> tuple[str, float] | None:
         from tool.torch_utils import do_detect
         from sort_tuple_list import sort_tuple_in_list
 
-        h, w = plate_crop.shape[:2]
-        if h < 10 or w < 10:
+        h0, w0 = plate_crop.shape[:2]
+        if h0 < 10 or w0 < 10:
             return None
 
-        if plate_crop.ndim == 2:
-            rgb = cv2.cvtColor(plate_crop, cv2.COLOR_GRAY2RGB)
+        # Pad ~10% around the crop so edge characters are not clipped
+        pad_y = max(4, int(h0 * 0.10))
+        pad_x = max(4, int(w0 * 0.10))
+        padded = cv2.copyMakeBorder(
+            plate_crop, pad_y, pad_y, pad_x, pad_x, cv2.BORDER_REPLICATE
+        )
+        h, w = padded.shape[:2]
+
+        if padded.ndim == 2:
+            rgb = cv2.cvtColor(padded, cv2.COLOR_GRAY2RGB)
         else:
-            rgb = cv2.cvtColor(plate_crop, cv2.COLOR_BGR2RGB)
+            rgb = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB)
 
         sized = cv2.resize(rgb, (detector.width, detector.height))
         boxes = do_detect(detector, sized, 0.25, 0.4, use_cuda=False)
@@ -207,13 +240,17 @@ def read_nepali_plate(plate_crop: np.ndarray) -> tuple[str, float] | None:
         if not char_boxes:
             return None
 
-        sorted_chars, _ = sort_tuple_in_list(char_boxes)
+        sorted_chars, list_sorted = sort_tuple_in_list(char_boxes)
+        sorted_chars = _validate_chars_position(sorted_chars, list_sorted)
+        if not sorted_chars:
+            return None
+
         chars_out: list[str] = []
         confs: list[float] = []
 
         with torch.no_grad():
             for cx1, cy1, cx2, cy2 in sorted_chars:
-                crop = plate_crop[cy1:cy2, cx1:cx2]
+                crop = padded[cy1:cy2, cx1:cx2]
                 if crop.size == 0:
                     continue
                 proc = _preprocess_char(crop).astype(np.float32)
