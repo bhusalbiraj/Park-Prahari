@@ -46,25 +46,22 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag">7-Step AI Pipeline · Video → Alert</span>
         <h1 data-i18n="cv_title">Check a Video</h1>
-        <p data-i18n="cv_sub">Upload a clip or pick the sample video to watch the full 7-step Park Prahari pipeline run live.</p>
+        <p data-i18n="cv_sub">Upload a clip to detect vehicles, read the plate, and preview the alert.</p>
       </div>
       <a class="btn btn-secondary btn-sm" href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
     </div>
 
     <!-- Upload + Zone settings -->
-    <section class="card cv-setup-grid" style="margin-bottom:22px;">
+    <section class="card" style="max-width:680px; margin:0 auto 22px;">
       <div>
-        <div class="card-title"><span>1. Upload or pick a video</span><span class="badge badge-info">2–5 fps fast scan</span></div>
-        <label class="upload-drop" id="upload-drop">
+        <label class="upload-drop" id="upload-drop" style="margin-bottom:12px;">
           <input type="file" id="video-file-input" accept="video/mp4,video/quicktime,video/x-msvideo,video/webm,.mkv" hidden />
-          <div class="upload-icon">🎬</div>
-          <strong id="upload-label">Click or drop a street video (.mp4, .mov, .webm)</strong>
-          <span>Works with any phone clip or CCTV recording · Same detector works on live cameras later</span>
+          <strong id="upload-label">Choose or drop a video (.mp4, .mov, .webm)</strong>
+          <span>The full frame is checked as a no-parking zone.</span>
         </label>
 
-        <div id="sample-picker-wrap" style="margin-top:12px;">
+        <div id="sample-picker-wrap" style="display:none;">
           <label class="field">
             Or pick a sample video from <code>data/videos/</code>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
