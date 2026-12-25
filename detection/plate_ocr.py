@@ -177,6 +177,24 @@ def read_plate_from_location(
         print(f"[OCR] Failed during OCR pass ({exc}); continuing with manual fallback.")
         ocr_candidates = []
 
+    if reader is None and os.getenv("DISABLE_OCR", "0") != "1":
+        try:
+            from detection.nepali_plate_ocr import read_nepali_plate
+
+            ne_res = read_nepali_plate(location.crop)
+            if ne_res is not None:
+                ne_text, ne_conf = ne_res
+                ocr_candidates.append(
+                    OCRCandidate(
+                        raw_text=ne_text,
+                        confidence=ne_conf,
+                        variant="nepali_cnn",
+                        lang_pass="ne",
+                    )
+                )
+        except Exception as exc:
+            print(f"[NepaliOCR] Failed ({exc}); continuing.")
+
     best_cand: OCRCandidate | None = None
     best_norm = ""
     best_score = -1.0
