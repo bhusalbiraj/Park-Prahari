@@ -317,8 +317,9 @@ def _resolve_active_zones(body: AnalyzeVideoRequest, zrow) -> list[Zone]:
                 )
             )
     if not active_zones:
-        ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
-        poly = body.polygon if body.polygon and len(body.polygon) >= 3 else _default_polygon(ztype)
+        # Full frame is treated as one no-parking zone automatically
+        poly = body.polygon if body.polygon and len(body.polygon) >= 3 else [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+        ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else "no_parking"
         active_zones.append(
             Zone(
                 code=zrow["code"],
@@ -716,7 +717,7 @@ def confirm_video_violation(body: ConfirmVideoRequest):
                 int(tg_sent),
                 tg_status,
                 repeat_count,
-                body.note or "Created from Check a Video pipeline (demo)",
+                body.note or "Added from Check a Video",
                 ts,
                 bs_info["bs_en"],
                 ts,
