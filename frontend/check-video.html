@@ -36,11 +36,12 @@
   </header>
 
   <main class="container">
-    <div class="page-head" style="max-width:760px; margin:0 auto 22px;">
+    <div class="page-head">
       <div>
         <h1 data-i18n="cv_title">Check a Video</h1>
         <p data-i18n="cv_sub">Upload a clip to detect vehicles, read the plate, and preview the alert.</p>
       </div>
+      <a class="btn btn-secondary btn-sm" href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
     </div>
 
     <section class="card cv-simple-card">
@@ -66,57 +67,111 @@
       </div>
     </section>
 
-    <section id="cv-results" class="cv-results-grid" style="display:none;">
-      <article class="card cv-result-full">
-        <div class="card-title">
-          <span>Plate Reading</span>
-          <span id="res-conf-label" class="plain-count"></span>
+    <!-- Animated 7-step pipeline -->
+    <section class="pipeline-list" id="pipeline-steps">
+      <!-- Step 1 -->
+      <div class="pipeline-step" data-step="1">
+        <div class="step-badge">1</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Video uploaded</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s1-desc">Upload a street clip to start.</p>
         </div>
+      </div>
 
-        <div class="ocr-row">
-          <div id="res-crop-wrap"></div>
-          <div style="flex:1; min-width:240px;">
-            <div class="cv-kv-list">
-              <div class="cv-kv-item">
-                <small>Raw text</small>
-                <strong id="res-raw-text">—</strong>
+      <!-- Step 2 -->
+      <div class="pipeline-step" data-step="2">
+        <div class="step-badge">2</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Vehicles detected</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s2-desc">Detects and tracks cars, bikes, scooters, buses, and trucks across frames.</p>
+          <div class="step-media" id="s2-media" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="pipeline-step" data-step="3">
+        <div class="step-badge">3</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Vehicle in no-parking zone</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s3-desc">Checks the full video frame as a no-parking zone.</p>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="pipeline-step" data-step="4">
+        <div class="step-badge">4</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Plate read</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <p class="step-desc" id="s4-desc">Crops the number plate, reads English or Devanagari text, and votes across frames.</p>
+          <div id="s4-interactive" style="display:none; margin-top:12px;">
+            <div class="ocr-row">
+              <div class="ocr-crop-col">
+                <div id="s4-crop-wrap"></div>
               </div>
-              <div class="cv-kv-item">
-                <small>Final plate</small>
-                <code id="res-final-plate">—</code>
+              <div style="flex:1; min-width:250px;">
+                <div class="plate-meta-grid" id="s4-plate-meta"></div>
+                <div id="s4-fuzzy-box" style="margin-top:10px;"></div>
+                <label class="field" style="margin-top:10px;">
+                  Final plate (supports <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>)
+                  <input type="text" id="manual-plate-input" placeholder="Ba 1 Pa 2345 or बा १ प २३४५" />
+                </label>
+                <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="lookup-plate-btn">Confirm plate &amp; send alert</button>
+                </div>
+                <p id="s4-hint" style="margin:6px 0 0; font-size:0.78rem; color:var(--ink-muted);"></p>
               </div>
-            </div>
-
-            <div id="res-match-box" style="margin-top:12px;"></div>
-
-            <div class="cv-plate-edit-row">
-              <input type="text" id="manual-plate-input" placeholder="Edit plate (e.g. Ba 1 Pa 2345 or बा १ प २३४५)" />
-              <button type="button" class="btn btn-primary btn-sm" id="confirm-plate-btn">Confirm plate</button>
             </div>
           </div>
         </div>
-      </article>
+      </div>
 
-      <article class="card">
-        <div class="card-title"><span>Owner</span></div>
-        <div id="res-owner-body" class="plain-callout">Confirm the plate to look up the owner.</div>
-      </article>
-
-      <article class="card">
-        <div class="card-title">
-          <span>Message Preview</span>
-          <span id="res-msg-status" class="plain-count"></span>
+      <!-- Step 5 -->
+      <div class="pipeline-step" data-step="5">
+        <div class="step-badge">5</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Owner found</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <div id="s5-body"><p class="step-desc">Matches the plate against registered vehicles.</p></div>
         </div>
-        <div id="res-message-body" class="plain-callout">Confirm the plate to preview the warning message.</div>
-      </article>
+      </div>
 
-      <article class="card cv-result-full">
-        <div class="card-title">
-          <span>Nearby Parking</span>
-          <a href="officer.html" id="res-officer-link" class="inline-link" style="display:none;">Open Officer Dashboard →</a>
+      <!-- Step 6 -->
+      <div class="pipeline-step" data-step="6">
+        <div class="step-badge">6</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Warning sent &amp; message preview</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <div id="s6-body"><p class="step-desc">Polite Nepali and English warning asking the driver to move within 5 minutes.</p></div>
         </div>
-        <div id="res-parking-body" class="mini-parking-grid"></div>
-      </article>
+      </div>
+
+      <!-- Step 7 -->
+      <div class="pipeline-step" data-step="7">
+        <div class="step-badge">7</div>
+        <div class="step-body">
+          <div class="step-head">
+            <h3>Nearby parking options</h3>
+            <span class="step-state">Waiting</span>
+          </div>
+          <div id="s7-body"><p class="step-desc">Shows the closest open parking spots and saves the record for officer review.</p></div>
+        </div>
+      </div>
     </section>
   </main>
 

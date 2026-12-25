@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from backend.db import get_connection
 from backend.services.nepal import ad_to_bs_dict, get_default_fine_npr
+from backend.services.notifications import WARNING_MINUTES, WARNING_SECONDS
 
 router = APIRouter(prefix="/api", tags=["reports"])
 NPT = timezone(timedelta(hours=5, minutes=45))
@@ -20,6 +21,8 @@ def get_public_config():
     return {
         "default_fine_npr": get_default_fine_npr(),
         "fine_is_placeholder": True,
+        "warning_minutes": WARNING_MINUTES,
+        "warning_seconds": WARNING_SECONDS,
         "date_ad": now.date().isoformat(),
         "date_bs": ad_to_bs_dict(now),
         "demo_prototype": True,

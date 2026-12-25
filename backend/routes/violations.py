@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from backend.db import PROJECT_ROOT, get_connection, normalize_plate
 from backend.services.nepal import ad_to_bs_dict, format_plate_display, get_default_fine_npr
 from backend.services.notifications import (
+    WARNING_MINUTES,
+    WARNING_SECONDS,
     build_warning_parts,
     send_telegram_message,
 )
@@ -399,21 +401,43 @@ def cancel_violation(violation_id: int, body: ViolationAction | None = None):
 
 @router.post("/cancel-by-track/{track_id}")
 def cancel_by_track(track_id: str):
-    """Cancel any active warning linked to a YOLO track_id when the vehicle exits."""
+    """Cancel an active warning if the vehicle exits within the WARNING_MINUTES window."""
     conn = get_connection()
     try:
         rows = conn.execute(
-            "SELECT id FROM violations WHERE track_id = ? AND status = 'warning'",
+            "SELECT id, warned_at, created_at FROM violations WHERE track_id = ? AND status = 'warning'",
             (track_id,),
         ).fetchall()
-        ts = now_iso()
+        now_dt = datetime.now(NPT)
+        ts = now_dt.isoformat(timespec="seconds")
+        cancelled_ids: list[int] = []
+        expired_ids: list[int] = []
         for r in rows:
-            conn.execute(
-                "UPDATE violations SET status = 'cancelled', resolved_at = ?, note = ? WHERE id = ?",
-                (ts, "Auto-cancelled: vehicle left zone in time", r["id"]),
-            )
+            ref_str = r["warned_at"] or r["created_at"]
+            within_window = True
+            if ref_str:
+                try:
+                    ref_dt = datetime.fromisoformat(ref_str)
+                    if ref_dt.tzinfo is None:
+                        ref_dt = ref_dt.replace(tzinfo=NPT)
+                    within_window = (now_dt - ref_dt).total_seconds() <= WARNING_SECONDS
+                except ValueError:
+                    within_window = True
+            if within_window:
+                conn.execute(
+                    "UPDATE violations SET status = 'cancelled', resolved_at = ?, note = ? WHERE id = ?",
+                    (ts, f"Auto-cancelled: vehicle left within {WARNING_MINUTES} minutes", r["id"]),
+                )
+                cancelled_ids.append(r["id"])
+            else:
+                expired_ids.append(r["id"])
         conn.commit()
-        return {"track_id": track_id, "cancelled_count": len(rows)}
+        return {
+            "track_id": track_id,
+            "cancelled_count": len(cancelled_ids),
+            "expired_count": len(expired_ids),
+            "warning_minutes": WARNING_MINUTES,
+        }
     finally:
         conn.close()
 

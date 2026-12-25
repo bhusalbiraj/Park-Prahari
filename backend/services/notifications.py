@@ -29,6 +29,12 @@ ZONE_LABELS_NE = {
     "footpath": "पैदल मार्ग अवरुद्ध",
 }
 
+# Single config value for the move deadline shown in warnings and auto-cancel window.
+# This is separate from the detection timer (zones.warn_seconds), which controls how
+# long a vehicle must stay in view before being flagged.
+WARNING_MINUTES = max(1, int(os.getenv("WARNING_MINUTES", "5")))
+WARNING_SECONDS = WARNING_MINUTES * 60
+
 
 def get_bot_token() -> str:
     load_dotenv(PROJECT_ROOT / ".env", override=True)
@@ -40,31 +46,28 @@ def get_officer_chat_id() -> str:
     return os.getenv("OFFICER_TELEGRAM_CHAT_ID", "").strip()
 
 
-def _minutes_text(warn_seconds: int) -> tuple[str, str]:
-    """Return short, natural remaining-time strings in English and Nepali."""
-    if warn_seconds <= 0:
-        return "immediately", "तुरुन्तै"
-    if warn_seconds >= 60:
-        mins = max(1, round(warn_seconds / 60))
-        return f"{mins} min", f"{to_devanagari_digits(mins)} मिनेट"
-    # For quick demo countdowns (e.g. 10s), show seconds clearly and mention <1 min
-    return f"{warn_seconds} sec (under 1 min)", f"{to_devanagari_digits(warn_seconds)} सेकेन्ड (१ मिनेटभित्र)"
+def _warning_deadline_text(warning_minutes: int | None = None) -> tuple[str, str]:
+    """Return English and Nepali deadline strings using WARNING_MINUTES."""
+    mins = WARNING_MINUTES if warning_minutes is None else max(1, int(warning_minutes))
+    unit_en = "minute" if mins == 1 else "minutes"
+    return f"{mins} {unit_en}", f"{to_devanagari_digits(mins)} मिनेट"
 
 
 def build_warning_parts(
     plate: str,
     zone_name: str,
     zone_type: str,
-    warn_seconds: int,
+    warn_seconds: int = WARNING_SECONDS,
     nearest_spot: dict | None = None,
     repeat_count: int = 0,
     fine_npr: int | None = None,
     nearest_spots: list[dict] | None = None,
+    warning_minutes: int | None = None,
 ) -> dict:
     """Build polite, short, natural Nepali and English warnings with up to 5 nearest free spots."""
     en_zone = ZONE_LABELS_EN.get(zone_type, zone_type)
     ne_zone = ZONE_LABELS_NE.get(zone_type, zone_type)
-    time_en, time_ne = _minutes_text(warn_seconds)
+    time_en, time_ne = _warning_deadline_text(warning_minutes)
     fine = get_default_fine_npr() if fine_npr is None else fine_npr
 
     spots_list = nearest_spots if nearest_spots is not None else ([nearest_spot] if nearest_spot else [])
@@ -83,13 +86,13 @@ def build_warning_parts(
 
     msg_ne = (
         f"नमस्ते! सवारी नं. {plate} — {zone_name} ({ne_zone}) मा देखियो। "
-        f"कृपया {time_ne} भित्र सार्नुहोस्।\n{spot_ne}\n"
+        f"कृपया {time_ne}भित्र आफ्नो सवारी हटाउनुहोस्।\n{spot_ne}\n"
         f"(नसारेमा रु. {to_devanagari_digits(fine)} सम्म जरिवाना हुनसक्छ।)"
     )
 
     msg_en = (
         f"Namaste! Vehicle {plate} was spotted at {zone_name} ({en_zone}). "
-        f"Please move within {time_en}.\n{spot_en}\n"
+        f"Please move your vehicle within {time_en}.\n{spot_en}\n"
         f"(Fine if not moved: NPR {fine}.)"
     )
 
@@ -102,6 +105,8 @@ def build_warning_parts(
         "ne": msg_ne,
         "en": msg_en,
         "bilingual": combined,
+        "warning_minutes": WARNING_MINUTES if warning_minutes is None else max(1, int(warning_minutes)),
+        "warning_seconds": (WARNING_MINUTES if warning_minutes is None else max(1, int(warning_minutes))) * 60,
     }
 
 

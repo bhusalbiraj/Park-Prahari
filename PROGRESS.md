@@ -95,6 +95,10 @@ Optional user setup: add `TELEGRAM_BOT_TOKEN` in `.env`, drop a sample street vi
 - [x] Simplified Check a Video page (upload with ellipsis truncation, Run, progress bar + Cancel, results only) and treated the full frame as one no-parking zone by default in `backend/routes/video.py`.
 - [x] Cached the loaded YOLO detector in `detection/model_preloader.py` (with tracker lock), reused byte-identical frames and crops without changing predictions or thresholds, avoided redundant frame copies and plate crop JPEG re-encoding, and fixed the fallback `Zone(...)` constructor args in `detection/video_pipeline.py`.
 
+### Round 7: Restore 7-step video pipeline & 5-minute warning deadline
+- [x] Restored the animated 7-step pipeline cards on `frontend/check-video.html` (lighting-up states, detection frame with bounding boxes, plate crop/meta, owner, bilingual message preview, nearby parking) while keeping the simpler upload/Run/progress/Cancel layout and no zone editor or debug controls.
+- [x] Added single `WARNING_MINUTES = 5` (`WARNING_SECONDS = WARNING_MINUTES * 60`) config in `backend/services/notifications.py`, updated English/Nepali warning text and Telegram/SMS previews to say 5 minutes (`५ मिनेटभित्र`), exposed it in `/api/config`, and enforced the 5-minute auto-cancel window in `cancel_by_track` without changing the zone detection timer.
+
 ## Known issues
 - EasyOCR's Nepali (`ne`) model weights download on first OCR run when online; if offline or slow, it falls back gracefully to `en` or manual plate entry (`DISABLE_OCR=1`).
 - OpenStreetMap tiles need internet to show street map background imagery; pins, popups, distances, and all app flows still work with a friendly warning banner if offline.
