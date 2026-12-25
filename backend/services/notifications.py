@@ -1,9 +1,7 @@
-"""Polite bilingual (Nepali + English) warning builder and Telegram Bot API sender.
+"""Bilingual (Nepali + English) warning builder and Telegram Bot API sender.
 
-In the UI this is presented as "SMS-ready". For the hackathon demo, warnings
-go through a Telegram Bot when TELEGRAM_BOT_TOKEN is set in .env and the owner
-has pressed Start on the bot (storing their telegram_chat_id).
-Every violation also stores the SMS preview text as a fallback.
+Sends warnings via Telegram when TELEGRAM_BOT_TOKEN is set in .env and the
+owner has started the bot. Always stores the SMS preview text as a fallback.
 """
 
 from __future__ import annotations

@@ -1,10 +1,7 @@
-"""Stage 4: Separate EasyOCR readers for English ('en') and Devanagari ('ne' / 'hi').
+"""EasyOCR readers for English ('en') and Devanagari ('ne' / 'hi').
 
-Runs BOTH readers on every preprocessed crop variant and keeps all candidates
-with their raw text, confidence, variant name, and language pass.
-Handles two-line Nepali bike/scooter plates by splitting squarish crops
-(aspect < 2.2) into top and bottom halves, reading both, and joining them.
-For the English reader, allowed characters are restricted to A-Z and 0-9 (plus space).
+Splits squarish two-line bike/scooter plates (aspect < 2.2) into top and bottom
+halves before reading. English pass restricts characters to A-Z, 0-9, and space.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Mock vehicle owner endpoints (including saving Telegram chat_id)."""
+"""Vehicle owner endpoints (including saving Telegram chat_id)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class OwnerTelegramUpdate(BaseModel):
 
 @router.get("")
 def list_owners():
-    """List mock owners. Never real citizen records."""
+    """List owners with approved violation counts."""
     conn = get_connection()
     try:
         rows = conn.execute(

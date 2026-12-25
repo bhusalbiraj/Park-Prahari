@@ -1,4 +1,4 @@
-"""Seed the Park Prahari SQLite database with mock Kathmandu data.
+"""Seed the Park Prahari SQLite database with sample Kathmandu data.
 
 Run with:
     python -m data.seed
@@ -30,8 +30,8 @@ def iso_hours_ago(hours: float) -> str:
     return (datetime.now(NPT) - timedelta(hours=hours)).isoformat(timespec="seconds")
 
 
-# 10 clearly fake owners with realistic Nepali-style plates (majority bikes & scooters)
-# Tuple: (latin_plate, devanagari_plate, name, fake_phone, vehicle_type)
+# Sample owners with Nepali-style plates (mostly bikes & scooters)
+# Tuple: (latin_plate, devanagari_plate, name, phone, vehicle_type)
 MOCK_OWNERS = [
     ("Ba 1 Pa 2345", "बा १ प २३४५", "Aarav Shrestha (Demo)", "+977-9800000101", "bike"),
     ("Ba 2 Pa 4480", "बा २ प ४४८०", "Sita Maharjan (Demo)", "+977-9800000102", "scooter"),

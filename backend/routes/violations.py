@@ -51,7 +51,7 @@ class SimulateViolationRequest(BaseModel):
 
 
 def _save_mock_snapshot(violation_id: int, plate: str, zone_code: str, zone_type: str) -> str | None:
-    """Generate a simple labeled mock photo so UI demo detections show photo proof."""
+    """Generate a simple labeled snapshot for test detections."""
     try:
         import cv2
         import numpy as np
@@ -180,7 +180,7 @@ def get_violation(violation_id: int):
 
 @router.post("/simulate", status_code=201)
 def simulate_violation(body: SimulateViolationRequest):
-    """Demo Mode helper: create a violation with a generated mock photo in one click."""
+    """Create a test violation with a generated snapshot."""
     created = create_violation(
         ViolationCreate(
             plate=body.plate,

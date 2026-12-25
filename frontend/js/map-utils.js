@@ -1,4 +1,4 @@
-// Shared Leaflet + OpenStreetMap helper (zero API keys, works from local vendor/)
+// Shared Leaflet + OpenStreetMap helper using local vendor/ assets
 
 const PPMap = {
   KATHMANDU_CENTER: [27.702, 85.32],

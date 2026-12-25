@@ -16,7 +16,7 @@ NPT = timezone(timedelta(hours=5, minutes=45))
 
 @router.get("/config")
 def get_public_config():
-    """Public UI config: placeholder fine rate, AD/BS date, demo label."""
+    """Public UI config: fine amount, AD/BS date, warning deadline."""
     now = datetime.now(NPT)
     return {
         "default_fine_npr": get_default_fine_npr(),

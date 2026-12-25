@@ -1,21 +1,20 @@
 # Sample Plate Folder (`data/plate_samples/`)
 
-These tiny generated `.jpg` files are **synthetic placeholders** so `detection/evaluate.py` runs out of the box. They are **not** real Nepali road photos and do not measure real-world accuracy.
+These small generated images let `detection/evaluate.py` run out of the box. They are not real Kathmandu road photos.
 
-## How to add your own real plate photos
+## Adding your own test images
 
-1. Take clear cropped photos of Nepali number plates (bikes, scooters, cars — different angles and lighting).
-2. Save them in this folder (or a new folder like `data/my_plates/`).
-3. Add each image to `labels.csv` with two columns: `filename,true_plate`:
+1. Add cropped Nepali number plate images to this folder (or a separate folder).
+2. List them in `labels.csv` with columns `filename,true_plate`:
    ```csv
    filename,true_plate
    my_bike_01.jpg,BA 1 PA 2345
    my_bike_02.jpg,बा १ प २३४५
    ```
-4. Run:
+3. Run:
    ```bash
    python3 detection/evaluate.py --folder data/plate_samples
    ```
-   Add `--debug` to inspect every cropped and preprocessed variant under `debug/` (gitignored).
+   Pass `--debug` to save intermediate crops under `debug/`.
 
-> **Important:** Do **not** commit real citizens' vehicle photos or large datasets to git.
+Do not commit real vehicle photos or large datasets.

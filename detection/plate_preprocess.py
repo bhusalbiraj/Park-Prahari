@@ -1,11 +1,4 @@
-"""Stage 3: Preprocessing plate crops before OCR.
-
-Produces 4 complementary image variants (upscaled >= 400px wide):
-  1. `clahe_gray`      — padded, grayscale, deskewed (perspective + Hough), CLAHE contrast
-  2. `denoised_sharp`  — unpadded, denoised and sharpened grayscale for blurry frames
-  3. `adaptive_thresh` — adaptive thresholded binary image for harsh shadows/glare
-  4. `inverted_clahe`  — inverted contrast image for white-on-red / white-on-black plates
-"""
+"""Preprocessing plate crops before OCR (upscaled >= 400px wide)."""
 
 from __future__ import annotations
 

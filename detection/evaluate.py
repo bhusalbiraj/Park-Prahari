@@ -1,14 +1,4 @@
-"""Evaluate Park Prahari's plate reading pipeline on labeled images.
-
-Given a folder containing plate images and a `labels.csv` with columns:
-    filename,true_plate
-
-Reports:
-  - plate found (%)
-  - characters correct (%) (exact normalised match & char similarity)
-  - final database match (%) (exact/auto-match & confirm-rescued via fuzzy match)
-  - breakdown by script/layout (if columns present)
-  - most common mistakes & average time per image (ms)
+"""Evaluate the plate reading pipeline on labeled images (`labels.csv`: filename,true_plate).
 
 Usage:
     python3 detection/evaluate.py --folder data/synthetic_plates

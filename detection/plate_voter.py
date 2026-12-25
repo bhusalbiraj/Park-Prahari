@@ -1,11 +1,4 @@
-"""Stage 5: Quality- & confidence-weighted multi-frame plate voting per tracked vehicle.
-
-Single blurry video frames often misread one digit. Collecting readings across
-the top frames of the same tracked vehicle and weighting votes by BOTH OCR
-confidence and frame quality (plate size + sharpness + detector confidence)
-picks the most reliable normalised plate. Also computes a character-by-character
-consensus plate across aligned readings of the winning length.
-"""
+"""Quality- and confidence-weighted multi-frame plate voting per tracked vehicle."""
 
 from __future__ import annotations
 

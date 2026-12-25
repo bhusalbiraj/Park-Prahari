@@ -1,12 +1,4 @@
-"""Reusable frame-sampling detection pipeline for uploaded videos (and future live cameras).
-
-Combines:
-  - Multiple zones per video (`no_parking` red, `footpath` orange)
-  - Bottom-centre (tyre) point inside-polygon testing
-  - Per-vehicle zone colouring and live countdown labels on the preview frame
-  - Sharpness-aware multi-frame sampling + staged plate reading + confidence voting
-  - Optional debug dumps to debug/ (gitignored)
-"""
+"""Frame-sampling video detection pipeline for uploaded clips and live cameras."""
 
 from __future__ import annotations
 

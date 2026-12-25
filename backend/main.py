@@ -43,11 +43,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Park Prahari API (Mock Prototype)",
-    description=(
-        "Hackathon prototype API for illegal parking detection, warn-first alerts, "
-        "legal parking guidance, officer review, and hotspot planning. ALL DATA IS MOCK."
-    ),
+    title="Park Prahari API",
+    description="API for parking guidance, illegal parking warnings, officer review, and hotspot reports.",
     version="0.1.0",
     lifespan=lifespan,
 )

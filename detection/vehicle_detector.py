@@ -1,8 +1,4 @@
-"""Stage 1: Pretrained Ultralytics YOLO vehicle detection & multi-frame tracking.
-
-Detects cars, motorcycles (bikes/scooters), buses, and trucks using pretrained
-COCO weights and assigns persistent track IDs via Ultralytics' built-in tracker.
-"""
+"""YOLO vehicle detection and tracking (cars, bikes/scooters, buses, trucks)."""
 
 from __future__ import annotations
 

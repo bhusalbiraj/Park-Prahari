@@ -1,12 +1,6 @@
-"""Fuzzy database matching for OCR-read Nepali number plates.
+"""Fuzzy matching for OCR-read plates using rapidfuzz (with difflib fallback).
 
-Uses `rapidfuzz` when installed and falls back cleanly to Python's `difflib`.
-Score thresholds (0–100):
-  - > 90  : auto-match (`status='auto_match'`)
-  - 70–90 : ask user to confirm (`status='confirm'`, "Did you mean ...?")
-  - < 70  : no match (`status='not_found'`, bilingual message + manual edit box)
-
-Never create a violation from an unconfirmed low-confidence match.
+Thresholds (0-100): >90 auto-match, 70-90 confirm, <70 not found.
 """
 
 from __future__ import annotations

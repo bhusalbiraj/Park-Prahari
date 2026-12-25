@@ -1,4 +1,4 @@
-"""Backend endpoints for the Check a Video 7-step interactive pipeline."""
+"""Backend endpoints for the Check a Video pipeline."""
 
 from __future__ import annotations
 
@@ -547,7 +547,7 @@ class ManualPlateBoxRequest(BaseModel):
 
 @router.post("/manual-plate")
 def read_manual_plate(body: ManualPlateBoxRequest):
-    """Stage 2(c) manual fallback: crop user-drawn box, run OCR + fuzzy match, return lock-plate coords."""
+    """Manual fallback: crop user-drawn box, run OCR + fuzzy match, return lock-plate coords."""
     safe_name = Path(body.frame_file).name if body.frame_file else f"{body.job_id}_offender_raw.jpg"
     frame_path = UPLOADS_DIR / safe_name
     if not frame_path.exists():

@@ -1,6 +1,4 @@
-/* Park Prahari - Nepal-Inspired Bold Design System
-   Palette: Himalayan Blue, Deep Crimson, Warm Cream, Marigold Gold + subtle Dhaka trim
-   Fonts: Poppins + Noto Sans Devanagari */
+/* Park Prahari shared styles */
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Poppins:wght@400;500;600;700;800&display=swap');
 
 :root {
@@ -1719,7 +1717,7 @@ th {
   }
 }
 
-/* Part A: Plate details grid, confidence bar, fuzzy match box, manual box panel */
+/* Plate details, confidence bar, fuzzy match box */
 .ocr-crop-col {
   width: 220px;
   max-width: 100%;
@@ -1824,7 +1822,7 @@ th {
   background: #fffdf8;
 }
 
-/* Part B: Multi-zone interactive drawing editor */
+/* Multi-zone polygon editor */
 .ze-preset-bar {
   display: flex;
   gap: 8px;

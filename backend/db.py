@@ -1,8 +1,4 @@
-"""SQLite database helper for Park Prahari.
-
-All records stored here are mock data for the hackathon prototype.
-"""
-# hi. i am new contributor
+"""SQLite database helper for Park Prahari."""
 
 from __future__ import annotations
 

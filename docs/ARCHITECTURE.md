@@ -1,45 +1,45 @@
 # Architecture
 
-Park Prahari keeps things deliberately simple so one student can run, debug, and explain every moving part during a hackathon demo.
-
-## High-Level Flow
+## Overview
 
 ```text
-Camera / Demo Video (OpenCV)
+Video / Camera (OpenCV)
         |
         v
-YOLO Vehicle Detection (pretrained yolov8n.pt)
+YOLO Vehicle Detection (yolov8n.pt)
         |
         v
-Zone Check (polygon point-in-polygon + zone type)
-   - no_parking: warn countdown (default 10s)
-   - footpath: warn countdown (default 10s)
+Zone Check (point-in-polygon; full frame by default in Check a Video)
         |
         v
-Plate Reading (EasyOCR on vehicle crop, manual fallback)
+Plate Reading (ONNX plate detector / contour fallback + preprocessing + EasyOCR)
         |
         v
-FastAPI Backend + SQLite (mock DB)
-   - Looks up mock owner & repeat offender count
-   - Finds nearest FREE legal parking spot (Haversine distance)
-   - Builds Nepali + English warning + SMS preview
-   - Sends Telegram Bot message if chat_id + token configured
-   - Auto-cancels if vehicle leaves before timer ends
+FastAPI Backend + SQLite
+   - Looks up owner & prior approved count
+   - Finds nearest free parking spots (Haversine distance)
+   - Builds Nepali + English warning (5-minute move deadline)
+   - Sends Telegram message if configured, else saves SMS preview
+   - Auto-cancels if vehicle leaves within the warning window
    - Escalates to officer dashboard with photo proof
         |
         v
-Plain HTML/CSS/JS Frontend (served by FastAPI)
-   - index.html    (landing page + quick links + demo trigger)
-   - officer.html  (pending queue, approve/reject, parking panel)
-   - heatmap.html  (Leaflet + leaflet.heat hotspot map)
-   - report.html   (weekly municipality summary)
+Static HTML/CSS/JS Frontend (served by FastAPI)
+   - index.html        Landing page & destination parking finder
+   - parking.html      Searchable parking map and list
+   - check-video.html  7-step video check flow
+   - officer.html      Officer review dashboard
+   - heatmap.html      Leaflet + leaflet.heat hotspot map
+   - report.html       Weekly summary report
+   - telegram.html     Telegram linking & QR codes
 ```
 
 ## Folders
 
-- `backend/` — FastAPI app, SQLite helpers, route modules, and service helpers (parking distance, warnings, Telegram)
-- `detection/` — OpenCV + YOLO + zone polygon + EasyOCR scripts and CLI runner
-- `frontend/` — Static HTML/CSS/JS pages served directly by FastAPI (no build step)
-- `data/` — Seed script, zone config JSON, local SQLite DB (ignored), and demo videos (ignored)
-- `uploads/` — Saved violation snapshot images (ignored by git)
-- `docs/` — Architecture and API documentation
+- `backend/` — FastAPI app, SQLite helpers, route modules, and services
+- `detection/` — OpenCV, YOLO, zone checks, plate detection, OCR, and video pipeline
+- `frontend/` — Static HTML/CSS/JS pages served by FastAPI
+- `data/` — Seed script, zone config, and sample plate images
+- `docs/` — Architecture, API, and optional plate training docs
+- `tests/` — Unit tests for plate normalization, matching, and voting
+- `uploads/` — Saved snapshots and uploaded clips (ignored by git)

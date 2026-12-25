@@ -1,3 +1,2 @@
-# Keep this directory in git. Place your trained or licensed YOLO plate detector
-# weights at detection/models/plate.pt (ignored by *.pt in .gitignore).
-# See docs/TRAIN_PLATE_MODEL.md for step-by-step instructions.
+# Optional custom plate detector weights go here as plate.pt (gitignored).
+# See docs/TRAIN_PLATE_MODEL.md.

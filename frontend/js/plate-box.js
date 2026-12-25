@@ -1,4 +1,4 @@
-// Touch & mouse click-and-drag box selector for manual number plate fallback (Stage 2c)
+// Click-and-drag box selector for manual number plate cropping
 
 (function () {
   class PlateBoxSelector {

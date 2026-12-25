@@ -1,5 +1,4 @@
-// Built-in list of 62 known Kathmandu Valley landmarks & areas with approximate coordinates.
-// Zero paid geocoding APIs needed.
+// Kathmandu Valley landmarks and areas with approximate coordinates.
 
 window.KATHMANDU_PLACES = [
   { name: "Thamel", ne: "ठमेल", type: "Area", lat: 27.7154, lng: 85.3123 },

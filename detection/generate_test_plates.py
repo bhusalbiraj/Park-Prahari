@@ -1,13 +1,7 @@
-"""Generate 100+ synthetic Nepali license plate test images (Latin & Devanagari, 1-line & 2-line).
+"""Generate synthetic Nepali license plate test images (Latin & Devanagari, 1-line & 2-line).
 
-Includes variations for:
-  - backgrounds: white embossed, red private, yellow commercial, black plate, blue plate
-  - distortions: clean, Gaussian blur, tilt/rotation, Gaussian noise, shadows, dim, bright, combo
-  - optional `--scenes`: places each plate onto a simple vehicle rectangle in a 640x480 frame
-    so automatic plate localisation can be benchmarked alongside OCR.
-
-IMPORTANT: Synthetic images are much cleaner than real Kathmandu street photos.
-Results measured on these plates are an optimistic upper bound, NOT real-world accuracy.
+Note: synthetic images are cleaner than real street photos, so metrics on them
+are higher than real-world accuracy.
 
 Usage:
     python detection/generate_test_plates.py --out debug/synthetic_120 --count 120

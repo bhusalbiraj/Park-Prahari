@@ -7,7 +7,7 @@ Runs as a background daemon thread inside FastAPI's lifespan when
 Supported messages from drivers:
 - `/start <PLATE>` (deep link: https://t.me/<bot>?start=BA1PA2345)
 - `/start` (asks the driver to reply with their number plate)
-- `<PLATE>` (any plain text message matching a demo owner plate)
+- `<PLATE>` (plain text matching an owner plate)
 """
 
 from __future__ import annotations

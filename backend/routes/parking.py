@@ -1,4 +1,4 @@
-"""Parking spot endpoints (list spots and flip free/full for demo)."""
+"""Parking spot endpoints (list spots and toggle free/full status)."""
 
 from __future__ import annotations
 

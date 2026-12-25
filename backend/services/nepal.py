@@ -1,8 +1,4 @@
-"""Nepal-specific helpers: plate normalization, AD -> BS dates, and placeholder fine config.
-
-All fine values here are configurable PLACEHOLDER amounts for the prototype,
-NOT official traffic police rates.
-"""
+"""Nepal-specific helpers: plate normalization, AD -> BS dates, and default fine config."""
 
 from __future__ import annotations
 
@@ -384,7 +380,7 @@ def format_plate_display(raw: str) -> str:
 
 
 def get_default_fine_npr() -> int:
-    """Return the configurable PLACEHOLDER fine amount in NPR (not official)."""
+    """Return the configured default fine amount in NPR."""
     raw = os.getenv("DEFAULT_FINE_NPR", "500").strip()
     try:
         val = int(raw)

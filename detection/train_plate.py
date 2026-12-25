@@ -1,12 +1,7 @@
-"""Optional helper script for training a tiny YOLO nano Nepali plate detector.
+"""Optional script to train a small YOLO plate detector.
 
-Safety rule:
-  - Does NOT start training automatically when run without `--confirm-train`.
-  - Never commits or downloads third-party unverified plate weights.
-  - Save the finished weights at `detection/models/plate.pt` (gitignored).
-
-Example (after labeling 100-200 photos in YOLO format):
-    python3 detection/train_plate.py --data path/to/data.yaml --epochs 50 --confirm-train
+Requires --confirm-train before starting training.
+Save trained weights to detection/models/plate.pt (gitignored).
 """
 
 from __future__ import annotations
@@ -28,7 +23,7 @@ def print_guide() -> None:
     print("  2. Label one class named 'plate' in Roboflow or Label Studio (YOLO format).")
     print("  3. Train YOLOv8 nano on free Google Colab (recommended) or local GPU.")
     print(f"  4. Copy best.pt to: {TARGET_WEIGHTS}")
-    print("Full beginner guide: docs/TRAIN_PLATE_MODEL.md")
+    print("See docs/TRAIN_PLATE_MODEL.md for training instructions.")
 
 
 def run_training(data_yaml: Path, base_model: str, epochs: int, imgsz: int, batch: int) -> None:

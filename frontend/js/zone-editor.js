@@ -1,15 +1,11 @@
-// Interactive touch-friendly multi-zone polygon editor for Park Prahari
-// Supports: click/tap to add points, drag points to adjust, undo, clear, close shape,
-// multiple zones per video, zone type picker (No Parking red, Footpath Blocked orange),
-// name field, minutes allowed before warning, hide/show/rename/delete side panel,
-// and save/load zone presets per video or camera.
+// Polygon zone editor (unused by the simplified check-video page)
 
 (function () {
   const TYPE_META = {
     no_parking: {
       label: "No Parking",
       labelNe: "नो-पार्किङ",
-      icon: "🚫",
+      icon: "NP",
       stroke: "#c92a2a",
       fill: "rgba(201, 42, 42, 0.24)",
       fillSelected: "rgba(201, 42, 42, 0.34)",
@@ -18,7 +14,7 @@
     footpath: {
       label: "Footpath Blocked",
       labelNe: "पैदल मार्ग अवरुद्ध",
-      icon: "🚶",
+      icon: "FP",
       stroke: "#e86c00",
       fill: "rgba(232, 108, 0, 0.24)",
       fillSelected: "rgba(232, 108, 0, 0.35)",
@@ -264,9 +260,9 @@
                 </div>
               </div>
               <div class="ze-actions">
-                <button type="button" class="ze-icon-btn" title="Rename" data-ze-rename="${escapeAttr(z.id)}">✏️</button>
-                <button type="button" class="ze-icon-btn" title="${z.visible ? "Hide" : "Show"}" data-ze-toggle="${escapeAttr(z.id)}">${z.visible ? "👁️" : "🙈"}</button>
-                <button type="button" class="ze-icon-btn is-danger" title="Delete" data-ze-delete="${escapeAttr(z.id)}">🗑️</button>
+                <button type="button" class="ze-icon-btn" title="Rename" data-ze-rename="${escapeAttr(z.id)}">Edit</button>
+                <button type="button" class="ze-icon-btn" title="${z.visible ? "Hide" : "Show"}" data-ze-toggle="${escapeAttr(z.id)}">${z.visible ? "Hide" : "Show"}</button>
+                <button type="button" class="ze-icon-btn is-danger" title="Delete" data-ze-delete="${escapeAttr(z.id)}">Del</button>
               </div>
             </div>
           `;

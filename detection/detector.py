@@ -1,4 +1,4 @@
-"""Backwards-compatible re-export of Stage 1 vehicle detector."""
+"""Re-export of vehicle detector."""
 
 from detection.vehicle_detector import (
     VEHICLE_CLASSES,

@@ -1,7 +1,7 @@
 """Main detection loop connecting OpenCV + YOLO + OCR to the FastAPI backend.
 
 Examples:
-    # Run on a recorded demo video (recommended for hackathon stage demos)
+    # Run on a recorded video
     python3 detection/run_camera.py --source data/videos/demo.mp4
 
     # Run on a live webcam

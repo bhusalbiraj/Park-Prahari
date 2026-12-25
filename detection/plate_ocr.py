@@ -1,12 +1,4 @@
-"""Unified staged plate reader + script detection + snapshot saving.
-
-Connects:
-  Stage 2: detection/plate_locator.py    (model -> contour -> manual)
-  Stage 3: detection/plate_preprocess.py (pad, gray, >=300px, CLAHE, denoise, adaptive, deskew)
-  Stage 4: detection/plate_ocr_engine.py (EasyOCR ['en', 'ne'], A-Z/0-9 English pass)
-  Stage 6: backend/services/nepal.py     (normalise_plate)
-  Debug  : detection/debug_utils.py      (saves crops & variants to debug/ when enabled)
-"""
+"""Plate reading pipeline: locate, preprocess, OCR, normalize, and save snapshots."""
 
 from __future__ import annotations
 
@@ -292,7 +284,7 @@ def read_manual_plate_box(
     debug_label: str = "manual",
     reader=None,
 ) -> PlateReadResult:
-    """Run Stage 2(c) + Stages 3 & 4 for a user-drawn box around a plate."""
+    """Preprocess and run OCR on a user-drawn box around a plate."""
     loc = locate_plate_manual(frame, box, normalized=normalized)
     if loc is None:
         return PlateReadResult(locator_method="manual", ocr_method="manual_needed")

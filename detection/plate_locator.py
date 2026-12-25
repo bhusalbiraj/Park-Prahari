@@ -1,16 +1,7 @@
-"""Stage 2: Number plate localisation inside a vehicle bounding box.
+"""Number plate localisation inside a vehicle bounding box.
 
-Preference order (never crashes; skips any failing step):
-  1. Custom YOLO plate detector at `detection/models/plate.pt` (if present) OR
-     pretrained ONNX license plate detector via `open-image-models` (`detector`).
-     - Tries the lower part of the vehicle crop first, then the full vehicle crop,
-       then the full frame as a second try.
-  2. EasyOCR text-region finder (`text_region`) using `reader.detect()` inside
-     the lower half of the vehicle box.
-  3. Classical OpenCV contour fallback (`contour`): rectangular contours with
-     plate-like aspect ratios (about 2:1 to 5:1).
-  4. Manual box fallback (`manual`), including `lock plate` relative box reuse
-     across frames of the same tracked vehicle.
+Tries custom plate.pt, then the ONNX plate detector (open-image-models),
+then EasyOCR text regions, OpenCV contours, and finally a manual box.
 """
 
 from __future__ import annotations

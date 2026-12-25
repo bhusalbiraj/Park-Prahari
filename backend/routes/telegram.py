@@ -20,7 +20,7 @@ class TestMessageRequest(BaseModel):
 
 @router.get("/status")
 def telegram_status(refresh: bool = True):
-    """Return clear plain-language status of Telegram bot configuration."""
+    """Return status of Telegram bot configuration."""
     return bot_worker.get_status(refresh=refresh)
 
 

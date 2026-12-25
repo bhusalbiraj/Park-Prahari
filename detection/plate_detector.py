@@ -1,10 +1,7 @@
-"""Pretrained ONNX license plate detector wrapper using `open-image-models`.
+"""ONNX license plate detector wrapper using open-image-models.
 
-License transparency:
-  - `open-image-models` Python package (v0.6.0, PyPI): MIT License.
-  - Pretrained YOLOv9-tiny ONNX weights (`yolo-v9-t-384-license-plate-end2end`):
-    architecture originates from `WongKinYiu/yolov9` (GPL-3.0). Keep this in mind
-    if redistributing commercially; fine for local/server-side student prototype use.
+Note: open-image-models is MIT licensed; the pretrained YOLOv9-tiny weights
+originate from WongKinYiu/yolov9 (GPL-3.0).
 """
 
 from __future__ import annotations
