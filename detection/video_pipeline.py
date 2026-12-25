@@ -11,8 +11,10 @@ Combines:
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
 import os
 from pathlib import Path
+import shutil
 from typing import Callable, Iterator
 import threading
 import uuid
@@ -21,10 +23,11 @@ import cv2
 import numpy as np
 
 from detection.debug_utils import DebugStageWriter
+from detection.model_preloader import get_cached_vehicle_detector
 from detection.plate_locator import PlateLocation, locate_plate, locate_plate_locked
 from detection.plate_ocr import PlateReadResult, detect_script, get_ocr_status, read_plate_from_location
 from detection.plate_voter import PlateVoter
-from detection.vehicle_detector import VehicleDetection, VehicleDetector, crop_vehicle, draw_detections
+from detection.vehicle_detector import VehicleDetection, crop_vehicle, draw_detections
 from detection.zones import Zone
 
 # BGR colours matching the frontend zone picker:
@@ -172,9 +175,10 @@ def analyze_video_pipeline(
         zones = [
             Zone(
                 code="no_parking_full",
+                name="Full Frame",
                 zone_type="no_parking",
-                points=[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
-                allowed_minutes=0.0,
+                warn_seconds=0,
+                polygon=[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             )
         ]
 
@@ -196,12 +200,12 @@ def analyze_video_pipeline(
     debug_on = (os.getenv("DEBUG_PLATES", "0") == "1") if debug is None else bool(debug)
     debug_writer = DebugStageWriter(session_name=job_id, enabled=debug_on)
 
-    _emit("loading", 0, estimated_total, "Loading vehicle detector...")
-    detector = VehicleDetector(conf=conf)
+    _emit("loading", 0, estimated_total, "Loading detector...")
+    detector = None
+    detector_lock = None
     detector_error: str | None = None
     try:
-        detector.load()
-        detector.reset_tracker()
+        detector, detector_lock = get_cached_vehicle_detector(conf=conf)
     except Exception as exc:
         detector_error = str(exc)
 
@@ -228,86 +232,106 @@ def analyze_video_pipeline(
     track_plate_cands: dict[str, list[tuple[float, int, float, VehicleDetection, np.ndarray, PlateLocation]]] = {}
     max_candidates_per_track = max(10, max_plate_reads_per_track * 3)
 
-    try:
-        if detector_error is None:
-            for frame_idx, t_sec, frame in iter_sampled_frames(
-                cap,
-                sample_fps=sample_fps,
-                max_samples=eff_max_samples,
-                max_duration_sec=eff_max_dur,
-            ):
-                if _cancelled():
-                    was_cancelled = True
-                    _emit("cancelled", sampled_count, estimated_total, f"Cancelled at frame {sampled_count} of {estimated_total}")
-                    break
-                sampled_count += 1
-                est_total = max(estimated_total, sampled_count)
-                _emit("scanning", sampled_count, est_total, f"frame {sampled_count} of {est_total}")
-                h, w = frame.shape[:2]
+    def _run_frame_scan() -> None:
+        nonlocal sampled_count, was_cancelled, total_vehicle_hits
+        nonlocal best_detection_frame, best_detection_list, best_frame_time, best_frame_labels, best_zone_hit
+        prev_frame: np.ndarray | None = None
+        prev_dets: list[VehicleDetection] = []
+        for frame_idx, t_sec, frame in iter_sampled_frames(
+            cap,
+            sample_fps=sample_fps,
+            max_samples=eff_max_samples,
+            max_duration_sec=eff_max_dur,
+        ):
+            if _cancelled():
+                was_cancelled = True
+                _emit("cancelled", sampled_count, estimated_total, f"Cancelled at frame {sampled_count} of {estimated_total}")
+                break
+            sampled_count += 1
+            est_total = max(estimated_total, sampled_count)
+            _emit("scanning", sampled_count, est_total, f"frame {sampled_count} of {est_total}")
+            h, w = frame.shape[:2]
+
+            if prev_frame is not None and prev_frame.shape == frame.shape and np.array_equal(prev_frame, frame):
+                dets = prev_dets
+            else:
                 dets = detector.detect_and_track(frame)
-                if not dets:
-                    continue
+                prev_frame = frame
+                prev_dets = dets
+            if not dets:
+                continue
 
-                total_vehicle_hits += len(dets)
-                frame_labels: dict[str, tuple[str, tuple[int, int, int]]] = {}
+            total_vehicle_hits += len(dets)
+            frame_labels: dict[str, tuple[str, tuple[int, int, int]]] = {}
 
-                for d in dets:
-                    vehicle_type_counts[d.display_name] = vehicle_type_counts.get(d.display_name, 0) + 1
-                    sharp = _vehicle_sharpness_score(frame, d.bbox)
-                    lst = track_samples.setdefault(d.track_id, [])
-                    if len(lst) < max_candidates_per_track or sharp > lst[-1][0]:
-                        lst.append((sharp, frame_idx, t_sec, d, frame.copy()))
-                        lst.sort(key=lambda item: item[0], reverse=True)
-                        del lst[max_candidates_per_track:]
+            for d in dets:
+                vehicle_type_counts[d.display_name] = vehicle_type_counts.get(d.display_name, 0) + 1
+                sharp = _vehicle_sharpness_score(frame, d.bbox)
+                lst = track_samples.setdefault(d.track_id, [])
+                if len(lst) < max_candidates_per_track or sharp > lst[-1][0]:
+                    lst.append((sharp, frame_idx, t_sec, d, frame))
+                    lst.sort(key=lambda item: item[0], reverse=True)
+                    del lst[max_candidates_per_track:]
 
-                    ax, ay = d.anchor_point  # bottom-centre point (where wheels touch road)
-                    matched_zone: Zone | None = None
-                    for z in zones:
-                        if z.contains_point(ax, ay, w, h):
-                            matched_zone = z
-                            break
+                ax, ay = d.anchor_point  # bottom-centre point (where wheels touch road)
+                matched_zone: Zone | None = None
+                for z in zones:
+                    if z.contains_point(ax, ay, w, h):
+                        matched_zone = z
+                        break
 
-                    if matched_zone is not None:
-                        zone_hit_counts[matched_zone.code] = zone_hit_counts.get(matched_zone.code, 0) + 1
-                        key = (d.track_id, matched_zone.code)
-                        if key not in first_seen_in_zone:
-                            first_seen_in_zone[key] = t_sec
-                        last_seen_in_zone[key] = t_sec
-                        dwell = round(last_seen_in_zone[key] - first_seen_in_zone[key], 1)
-                        remaining = max(0.0, matched_zone.warn_seconds - dwell)
-                        color = ZONE_BGR_COLORS.get(matched_zone.zone_type, (48, 48, 218))
-                        label_text = (
-                            f"#{d.track_id} {matched_zone.name or matched_zone.code} {remaining:.0f}s left"
-                            if remaining > 0
-                            else f"#{d.track_id} {matched_zone.name or matched_zone.code} ALERT"
-                        )
-                        frame_labels[d.track_id] = (label_text, color)
+                if matched_zone is not None:
+                    zone_hit_counts[matched_zone.code] = zone_hit_counts.get(matched_zone.code, 0) + 1
+                    key = (d.track_id, matched_zone.code)
+                    if key not in first_seen_in_zone:
+                        first_seen_in_zone[key] = t_sec
+                    last_seen_in_zone[key] = t_sec
+                    dwell = round(last_seen_in_zone[key] - first_seen_in_zone[key], 1)
+                    remaining = max(0.0, matched_zone.warn_seconds - dwell)
+                    color = ZONE_BGR_COLORS.get(matched_zone.zone_type, (48, 48, 218))
+                    label_text = (
+                        f"#{d.track_id} {matched_zone.name or matched_zone.code} {remaining:.0f}s left"
+                        if remaining > 0
+                        else f"#{d.track_id} {matched_zone.name or matched_zone.code} ALERT"
+                    )
+                    frame_labels[d.track_id] = (label_text, color)
 
-                        score = (dwell, d.confidence)
-                        if best_zone_hit is None or score > (best_zone_hit[0], best_zone_hit[2].confidence):
-                            best_zone_hit = (dwell, t_sec, d, frame.copy(), matched_zone)
-                    else:
-                        frame_labels[d.track_id] = (f"#{d.track_id} {d.display_name}", (60, 195, 100))
+                    score = (dwell, d.confidence)
+                    if best_zone_hit is None or score > (best_zone_hit[0], best_zone_hit[2].confidence):
+                        best_zone_hit = (dwell, t_sec, d, frame, matched_zone)
+                else:
+                    frame_labels[d.track_id] = (f"#{d.track_id} {d.display_name}", (60, 195, 100))
 
-                has_zone_vehicle = any(
-                    z.contains_point(d.anchor_point[0], d.anchor_point[1], w, h)
-                    for d in dets
-                    for z in zones
-                )
-                prev_score = (
-                    1 if best_detection_frame is not None and any("left" in lbl or "ALERT" in lbl for lbl, _ in best_frame_labels.values()) else 0,
-                    len(best_detection_list),
-                )
-                cur_score = (1 if has_zone_vehicle else 0, len(dets))
-                if best_detection_frame is None or cur_score >= prev_score:
-                    best_detection_list = dets
-                    best_detection_frame = frame.copy()
-                    best_frame_time = t_sec
-                    best_frame_labels = frame_labels
+            has_zone_vehicle = any(
+                z.contains_point(d.anchor_point[0], d.anchor_point[1], w, h)
+                for d in dets
+                for z in zones
+            )
+            prev_score = (
+                1 if best_detection_frame is not None and any("left" in lbl or "ALERT" in lbl for lbl, _ in best_frame_labels.values()) else 0,
+                len(best_detection_list),
+            )
+            cur_score = (1 if has_zone_vehicle else 0, len(dets))
+            if best_detection_frame is None or cur_score >= prev_score:
+                best_detection_list = dets
+                best_detection_frame = frame
+                best_frame_time = t_sec
+                best_frame_labels = frame_labels
+
+    try:
+        if detector_error is None and detector is not None and detector_lock is not None:
+            with detector_lock:
+                prev_conf = detector.conf
+                detector.conf = conf
+                try:
+                    detector.reset_tracker()
+                    _run_frame_scan()
+                finally:
+                    detector.conf = prev_conf
         else:
             ok, frame = cap.read()
             if ok and frame is not None:
-                best_detection_frame = frame.copy()
+                best_detection_frame = frame
                 sampled_count = 1
     finally:
         cap.release()
@@ -386,7 +410,7 @@ def analyze_video_pipeline(
         cv2.rectangle(ev, (0, 0), (ev.shape[1], 36), (20, 58, 107), -1)
         cv2.putText(
             ev,
-            f"PARK PRAHARI (MOCK) | {offender_zone.code} ({offender_zone.zone_type}) | t={offender_time}s | {stamp}",
+            f"PARK PRAHARI | {offender_zone.code} ({offender_zone.zone_type}) | t={offender_time}s | {stamp}",
             (12, 23),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.52,
@@ -401,6 +425,12 @@ def analyze_video_pipeline(
         all_track_ids = list(track_samples.keys())
         if offender_det.track_id not in track_samples:
             all_track_ids.insert(0, offender_det.track_id)
+
+        # Cache identical vehicle crops and plate crops within this scan so static frames
+        # aren't re-processed by ONNX / EasyOCR while keeping voting counts identical.
+        vehicle_loc_cache: dict[tuple, PlateLocation | None] = {}
+        plate_ocr_cache: dict[bytes, PlateReadResult] = {}
+        written_crops: dict[str, str] = {}
 
         vehicles_results: list[dict] = []
         for tid in all_track_ids:
@@ -418,12 +448,26 @@ def analyze_video_pipeline(
             )
             scored_locs: list[tuple[float, int, float, VehicleDetection, np.ndarray, PlateLocation]] = []
             for _vs, fidx, tsec, sd, sf in raw_samples:
-                loc = locate_plate_locked(sf, sd.bbox, use_lock) if use_lock is not None else None
-                if loc is None:
-                    loc = locate_plate(sf, sd.bbox)
+                if _cancelled():
+                    was_cancelled = True
+                    break
+                bx1, by1, bx2, by2 = sd.bbox
+                vh_crop = sf[max(0, by1):max(0, by2), max(0, bx1):max(0, bx2)]
+                crop_sig = hashlib.blake2b(vh_crop.tobytes(), digest_size=12).digest() if vh_crop.size > 0 else b""
+                loc_key = (crop_sig, use_lock)
+                if crop_sig and loc_key in vehicle_loc_cache:
+                    loc = vehicle_loc_cache[loc_key]
+                else:
+                    loc = locate_plate_locked(sf, sd.bbox, use_lock) if use_lock is not None else None
+                    if loc is None:
+                        loc = locate_plate(sf, sd.bbox)
+                    if crop_sig:
+                        vehicle_loc_cache[loc_key] = loc
                 if loc is not None:
                     q_score = score_plate_frame(loc)
                     scored_locs.append((q_score, fidx, tsec, sd, sf, loc))
+            if was_cancelled:
+                break
             scored_locs.sort(key=lambda item: item[0], reverse=True)
             top_locs = scored_locs[: max(1, max_plate_reads_per_track)]
             track_plate_cands[tid] = top_locs
@@ -432,13 +476,23 @@ def analyze_video_pipeline(
                 if _cancelled():
                     was_cancelled = True
                     break
-                _emit("ocr", o_idx, len(top_locs), f"Reading plate for vehicle {tid} ({o_idx}/{len(top_locs)})")
+                _emit("ocr", o_idx, len(top_locs), f"Reading plate ({o_idx} of {len(top_locs)})")
                 try:
-                    res = read_plate_from_location(
-                        loc,
-                        debug_writer=debug_writer,
-                        debug_label=f"t{tid}_f{fidx}",
+                    pc_sig = (
+                        hashlib.blake2b(loc.crop.tobytes(), digest_size=12).digest()
+                        if (loc.crop is not None and loc.crop.size > 0)
+                        else b""
                     )
+                    if pc_sig and pc_sig in plate_ocr_cache:
+                        res = plate_ocr_cache[pc_sig]
+                    else:
+                        res = read_plate_from_location(
+                            loc,
+                            debug_writer=debug_writer,
+                            debug_label=f"t{tid}_f{fidx}",
+                        )
+                        if pc_sig:
+                            plate_ocr_cache[pc_sig] = res
                 except Exception as exc:
                     print(f"[PLATE] Frame OCR skipped ({exc}).")
                     continue
@@ -461,6 +515,7 @@ def analyze_video_pipeline(
             if t_res is not None and t_res.plate_crop is not None and t_res.plate_crop.size > 0:
                 t_crop_name = f"{job_id}_plate_{tid}.jpg"
                 cv2.imwrite(str(out_dir / t_crop_name), t_res.plate_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+                written_crops[tid] = t_crop_name
 
             t_det = raw_samples[0][3]
             if t_voted is not None:
@@ -501,7 +556,11 @@ def analyze_video_pipeline(
 
         if plate_res.plate_crop is not None and plate_res.plate_crop.size > 0:
             plate_crop_name = f"{job_id}_plate.jpg"
-            cv2.imwrite(str(out_dir / plate_crop_name), plate_res.plate_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+            existing_crop = written_crops.get(offender_det.track_id)
+            if existing_crop and (out_dir / existing_crop).exists():
+                shutil.copyfile(out_dir / existing_crop, out_dir / plate_crop_name)
+            else:
+                cv2.imwrite(str(out_dir / plate_crop_name), plate_res.plate_crop, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
 
         locator_method = plate_res.locator_method
         plate_debug_summary = plate_res.to_summary_dict()

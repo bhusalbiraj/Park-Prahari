@@ -88,6 +88,13 @@ Optional user setup: add `TELEGRAM_BOT_TOKEN` in `.env`, drop a sample street vi
 - [x] Added `detection/generate_test_plates.py` (24 synthetic Latin + Devanagari, 1-line & 2-line plates with blur/tilt/dim/bright/noise/combo) and upgraded `detection/evaluate.py` metrics. Measured on **synthetic** plates: `24/24 (100%)` found, `23/24 (95.8%)` exact, `98.8%` avg chars correct, `23/24 (95.8%)` DB auto-match, `24/24 (100%)` DB auto+confirm (`19.5s`/img on CPU).
 - [x] Tested full pipeline on both uploaded real videos (`uploads/videos/vid_f14244e218.mp4` -> `detector`, voted `KMI77EV` 3/3 frames; `vid_c9bee58c7a.mp4` -> `detector`, dark/blurry `B AE 9000` correctly flagged low-confidence `58.4%`).
 
+### Round 6: Copy cleanup, logo fallback, simpler video page & scan speed
+- [x] Removed visible demo/mock/prototype/sample wording across all pages (EN & नेपाली) and backend warning/Telegram/report text; kept the mock-data honesty note only in `README.md`.
+- [x] Removed placeholder `frontend/assets/logo.png`, kept `frontend/assets/logo.png` as the single navbar/hero/favicon path with graceful `"Park Prahari"` text fallback and square/wide sizing.
+- [x] Decluttered all pages; simplified landing page to headline, destination finder, and 3 short goal cards.
+- [x] Simplified Check a Video page (upload with ellipsis truncation, Run, progress bar + Cancel, results only) and treated the full frame as one no-parking zone by default in `backend/routes/video.py`.
+- [x] Cached the loaded YOLO detector in `detection/model_preloader.py` (with tracker lock), reused byte-identical frames and crops without changing predictions or thresholds, avoided redundant frame copies and plate crop JPEG re-encoding, and fixed the fallback `Zone(...)` constructor args in `detection/video_pipeline.py`.
+
 ## Known issues
 - EasyOCR's Nepali (`ne`) model weights download on first OCR run when online; if offline or slow, it falls back gracefully to `en` or manual plate entry (`DISABLE_OCR=1`).
 - OpenStreetMap tiles need internet to show street map background imagery; pins, popups, distances, and all app flows still work with a friendly warning banner if offline.

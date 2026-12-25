@@ -1,4 +1,4 @@
-"""Background model preloader so FastAPI starts immediately and video scanning never hangs."""
+"""Background model preloader and shared YOLO cache so scans start faster without changing results."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from detection.plate_ocr_engine import get_ocr_status, preload_ocr_reader
 from detection.vehicle_detector import VehicleDetector
 
 _LOCK = threading.Lock()
+_YOLO_CACHE: dict[str, VehicleDetector] = {}
+_YOLO_RUN_LOCK = threading.Lock()
 _STARTED = False
 _DONE = False
 _STARTED_AT: float | None = None
@@ -17,13 +19,25 @@ _YOLO_READY = False
 _YOLO_ERROR: str | None = None
 
 
+def get_cached_vehicle_detector(conf: float = 0.30, model_name: str | None = None) -> tuple[VehicleDetector, threading.Lock]:
+    """Return a cached loaded VehicleDetector instance plus the lock guarding tracker state."""
+    key = model_name or "default"
+    with _LOCK:
+        det = _YOLO_CACHE.get(key)
+        if det is None:
+            det = VehicleDetector(model_name=model_name, conf=conf)
+            _YOLO_CACHE[key] = det
+    det.load()
+    return det, _YOLO_RUN_LOCK
+
+
 def _run_preload() -> None:
     global _DONE, _YOLO_READY, _YOLO_ERROR
     try:
         try:
-            det = VehicleDetector()
-            det.load()
-            _YOLO_READY = True
+            det, _lock = get_cached_vehicle_detector()
+            if det._model is not None:
+                _YOLO_READY = True
         except Exception as exc:
             _YOLO_ERROR = str(exc)
             print(f"[PRELOAD] YOLO preload skipped ({exc})")
