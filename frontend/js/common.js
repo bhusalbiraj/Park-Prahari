@@ -1,6 +1,14 @@
 // Shared helpers for Park Prahari frontend pages (plain JS, no build step)
 
 const PP = {
+  cleanLabel(text) {
+    if (text == null) return "";
+    return String(text)
+      .replace(/\s*\((?:demo|mock|prototype|sample|placeholder|डेमो|नमुना)\)\s*/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  },
+
   zoneLabel(type) {
     const t = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.t : null;
     if (type === "footpath") return t ? t("zone_footpath", "Footpath Blocked") : "Footpath Blocked";
@@ -9,29 +17,29 @@ const PP = {
 
   vehicleIcon(type) {
     const raw = String(type || "").toLowerCase();
-    if (raw.includes("scooter")) return "🛵";
-    if (raw.includes("bike") || raw.includes("motor")) return "🏍️";
-    if (raw.includes("bicycle")) return "🚲";
-    if (raw.includes("bus")) return "🚌";
-    if (raw.includes("truck")) return "🚚";
-    return "🚗";
+    if (raw.includes("scooter")) return "Scooter";
+    if (raw.includes("bike") || raw.includes("motor")) return "Bike";
+    if (raw.includes("bicycle")) return "Bicycle";
+    if (raw.includes("bus")) return "Bus";
+    if (raw.includes("truck")) return "Truck";
+    return "Car";
   },
 
   statusLabel(status) {
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
     const en = {
-      warning: "Warning Timer",
-      pending: "Pending Review",
+      warning: "Warning",
+      pending: "Pending",
       approved: "Approved",
       rejected: "Rejected",
-      cancelled: "Auto-Cancelled",
+      cancelled: "Cancelled",
     };
     const ne = {
-      warning: "चेतावनी समय",
-      pending: "समीक्षा बाँकी",
+      warning: "चेतावनी",
+      pending: "बाँकी",
       approved: "स्वीकृत",
       rejected: "अस्वीकृत",
-      cancelled: "स्वतः रद्द",
+      cancelled: "रद्द",
     };
     return (lang === "ne" ? ne : en)[status] || status;
   },
@@ -57,7 +65,7 @@ const PP = {
   formatFine(npr) {
     const val = npr != null ? npr : 500;
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
-    return lang === "ne" ? `रु. ${val} (डेमो)` : `NPR ${val} (demo)`;
+    return lang === "ne" ? `रु. ${val}` : `NPR ${val}`;
   },
 
   toast(message) {
@@ -91,6 +99,19 @@ const PP = {
   },
 };
 
+function setupLogoFallbacks() {
+  document.querySelectorAll("img.brand-logo, img.hero-logo").forEach((img) => {
+    const hide = () => {
+      img.style.display = "none";
+      img.classList.add("is-missing");
+    };
+    img.addEventListener("error", hide, { once: true });
+    if (img.complete && img.naturalWidth === 0) {
+      hide();
+    }
+  });
+}
+
 async function loadHeaderConfig() {
   const el = document.getElementById("header-date-bs");
   if (!el) return;
@@ -100,9 +121,12 @@ async function loadHeaderConfig() {
     const bsText = lang === "ne" ? cfg.date_bs.bs_ne : cfg.date_bs.bs_en;
     el.textContent = `${cfg.date_ad} AD · ${bsText} BS`;
   } catch {
-    el.textContent = "Kathmandu, Nepal";
+    el.textContent = "";
   }
 }
 
 window.addEventListener("pp:langchange", loadHeaderConfig);
-document.addEventListener("DOMContentLoaded", loadHeaderConfig);
+document.addEventListener("DOMContentLoaded", () => {
+  setupLogoFallbacks();
+  loadHeaderConfig();
+});

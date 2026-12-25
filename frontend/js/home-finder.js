@@ -1,9 +1,8 @@
 // "Where do you want to go?" destination parking finder on the landing page.
-// Uses built-in Kathmandu landmarks (zero paid geocoding) + Leaflet OSM tiles.
 
 let destMap = null;
 let destLayer = null;
-let lastDest = null; // { name, lat, lng }
+let lastDest = null;
 let activeSuggestionIdx = -1;
 
 function ensureDestMap() {
@@ -14,7 +13,7 @@ function ensureDestMap() {
 
   destMap.on("click", (e) => {
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
-    const label = lang === "ne" ? "नक्सामा छानिएको स्थान" : "Selected map point";
+    const label = lang === "ne" ? "छानिएको स्थान" : "Map point";
     pickDestination(label, e.latlng.lat, e.latlng.lng);
   });
   return destMap;
@@ -51,7 +50,7 @@ function showSuggestions(matches) {
   if (!box) return;
   if (!matches.length) {
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
-    box.innerHTML = `<div class="dest-sugg-empty">${lang === "ne" ? "यो नाम भेटिएन — नक्सामा थिचेर छान्नुहोस्।" : "No matching landmark — try tapping directly on the map."}</div>`;
+    box.innerHTML = `<div class="dest-sugg-empty">${lang === "ne" ? "ठाउँ भेटिएन — नक्सामा थिच्नुहोस्।" : "No match — tap the map instead."}</div>`;
     box.style.display = "block";
     return;
   }
@@ -63,7 +62,7 @@ function showSuggestions(matches) {
           <strong>${PP.escapeHtml(p.name)}</strong>
           <small>${PP.escapeHtml(p.ne || "")}</small>
         </div>
-        <span class="badge badge-info">${PP.escapeHtml(p.type || "Place")}</span>
+        <span class="plain-count">${PP.escapeHtml(p.type || "")}</span>
       </button>
     `
     )
@@ -92,10 +91,7 @@ async function pickDestination(name, lat, lng) {
 
   statusEl.style.display = "block";
   statusEl.className = "dest-status-note";
-  statusEl.textContent =
-    lang === "ne"
-      ? `${name} नजिकका ५ पार्किङ खोज्दैछौं...`
-      : `Finding the 5 nearest parking spots to ${name}...`;
+  statusEl.textContent = lang === "ne" ? `${name} नजिक पार्किङ खोज्दै...` : `Finding parking near ${name}...`;
 
   try {
     const data = await PP.api(
@@ -107,57 +103,52 @@ async function pickDestination(name, lat, lng) {
       statusEl.className = "dest-status-note is-warn";
       statusEl.textContent =
         lang === "ne"
-          ? "नजिकका सबै पार्किङ भरि छन्, त्यसैले अर्का नजिकका देखाइएका छन्।"
-          : "All nearby spots are full, here are the next closest.";
+          ? "नजिकका सबै पार्किङ भरि छन्। अर्का नजिकका देखाइएका छन्।"
+          : "All nearby spots are full. Showing the next closest.";
     } else {
       statusEl.className = "dest-status-note is-ok";
       statusEl.textContent =
         lang === "ne"
-          ? `${name} नजिकका ${spots.length} खाली पार्किङ (नक्सामा रेखा सहित):`
-          : `Showing ${spots.length} nearest parking spots to ${name} (demo data):`;
+          ? `${name} नजिकका ${spots.length} पार्किङ`
+          : `${spots.length} closest parking spots to ${name}`;
     }
 
     resultsEl.innerHTML = spots
       .map((s, idx) => {
         const free = Boolean(s.is_free);
         const dirUrl = PPMap.directionsUrl(s.lat, s.lng, lat, lng);
-        const walkLabel = lang === "ne" ? `~${s.walk_min} मि. हिँडाइ` : `~${s.walk_min} min walk`;
+        const walkLabel = lang === "ne" ? `${s.walk_min} मि. हिँडाइ` : `${s.walk_min} min walk`;
         return `
           <article class="dest-spot-card ${free ? "is-free" : "is-full"}">
-            <div class="dest-spot-rank">#${idx + 1}</div>
+            <div class="dest-spot-rank">${idx + 1}</div>
             <div class="dest-spot-body">
               <div class="dest-spot-head">
-                <strong>${PP.escapeHtml(s.name)}</strong>
+                <strong>${PP.escapeHtml(PP.cleanLabel(s.name))}</strong>
                 <span class="badge ${free ? "badge-free" : "badge-full"}">
-                  ${free ? (lang === "ne" ? "खाली" : "FREE") : (lang === "ne" ? "भरि" : "FULL")}
+                  ${free ? (lang === "ne" ? "खाली" : "Free") : (lang === "ne" ? "भरि" : "Full")}
                 </span>
               </div>
               <div class="dest-spot-meta">
-                <span>${PP.escapeHtml(s.area || s.address)} · ${PP.escapeHtml(s.type || "open lot")}</span>
-                <span><strong>${formatDistance(s.distance_m)}</strong> · ${walkLabel}</span>
-                <span><strong>${s.free_spots}</strong>/${s.capacity} ${lang === "ne" ? "खाली" : "free"}</span>
+                <span>${formatDistance(s.distance_m)} · ${walkLabel}</span>
+                <span>${s.free_spots}/${s.capacity} ${lang === "ne" ? "खाली" : "open"}</span>
               </div>
             </div>
-            <a class="btn btn-himal btn-sm" href="${dirUrl}" target="_blank" rel="noopener">
-              ${lang === "ne" ? "बाटो →" : "Directions →"}
+            <a class="btn btn-secondary btn-sm" href="${dirUrl}" target="_blank" rel="noopener">
+              ${lang === "ne" ? "बाटो" : "Directions"}
             </a>
           </article>
         `;
       })
       .join("");
 
-    // Render destination pin, top 5 parking markers, and connecting lines on the map
     const map = ensureDestMap();
     if (map && destLayer) {
       destLayer.clearLayers();
       const bounds = [[lat, lng]];
 
       L.marker([lat, lng], { icon: PPMap.destinationIcon(name), zIndexOffset: 500 })
-        .bindPopup(
-          `<strong>${PP.escapeHtml(name)}</strong><br/><span style="font-size:12px;color:#556;">${lang === "ne" ? "तपाईंको गन्तव्य" : "Your destination"}</span>`
-        )
-        .addTo(destLayer)
-        .openPopup();
+        .bindPopup(`<strong>${PP.escapeHtml(name)}</strong>`)
+        .addTo(destLayer);
 
       spots.forEach((s, idx) => {
         bounds.push([s.lat, s.lng]);
@@ -168,9 +159,9 @@ async function pickDestination(name, lat, lng) {
           ],
           {
             color: s.is_free ? "#18794e" : "#b42318",
-            weight: 3,
-            opacity: 0.72,
-            dashArray: "7 6",
+            weight: 2.5,
+            opacity: 0.65,
+            dashArray: "6 6",
           }
         ).addTo(destLayer);
 
@@ -179,7 +170,7 @@ async function pickDestination(name, lat, lng) {
           .addTo(destLayer);
       });
 
-      map.fitBounds(bounds, { padding: [38, 38], maxZoom: 16 });
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
     }
   } catch (err) {
     statusEl.className = "dest-status-note is-warn";
@@ -190,7 +181,7 @@ async function pickDestination(name, lat, lng) {
 function handleUseMyLocation() {
   const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
   if (!navigator.geolocation) {
-    PP.toast(lang === "ne" ? "तपाईंको ब्राउजरमा लोकेसन समर्थन छैन।" : "Geolocation is not supported in this browser.");
+    PP.toast(lang === "ne" ? "लोकेसन उपलब्ध छैन।" : "Location is not available in this browser.");
     return;
   }
   const btn = document.getElementById("dest-gps-btn");
@@ -198,7 +189,7 @@ function handleUseMyLocation() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       btn.disabled = false;
-      const label = lang === "ne" ? "मेरो हालको लोकेसन" : "My current location";
+      const label = lang === "ne" ? "मेरो लोकेसन" : "My location";
       document.getElementById("dest-search-input").value = label;
       pickDestination(label, pos.coords.latitude, pos.coords.longitude);
     },
@@ -206,8 +197,8 @@ function handleUseMyLocation() {
       btn.disabled = false;
       PP.toast(
         lang === "ne"
-          ? "लोकेसन पाउन सकिएन। नाम टाइप गर्नुहोस् वा नक्सामा थिच्नुहोस्।"
-          : "Could not get your location. Type a place or tap on the map."
+          ? "लोकेसन पाउन सकिएन। नाम खोज्नुहोस् वा नक्सामा थिच्नुहोस्।"
+          : "Could not get your location. Search a place or tap the map."
       );
     },
     { timeout: 8000 }
@@ -258,13 +249,12 @@ function initHomeFinder() {
       hideSuggestions();
       pickDestination(matches[0].name, matches[0].lat, matches[0].lng);
     } else {
-      PP.toast("Pick a Kathmandu landmark or tap on the map.");
+      PP.toast("Pick a place in Kathmandu or tap the map.");
     }
   });
 
   if (gpsBtn) gpsBtn.addEventListener("click", handleUseMyLocation);
 
-  // Quick-pick landmark chips
   document.querySelectorAll("[data-quick-place]").forEach((chip) => {
     chip.addEventListener("click", () => {
       const targetName = chip.getAttribute("data-quick-place");
@@ -276,7 +266,6 @@ function initHomeFinder() {
     });
   });
 
-  // Start with Thamel pre-selected so visitors see it working immediately
   const defaultPlace = (window.KATHMANDU_PLACES || []).find((p) => p.name === "Thamel");
   if (defaultPlace) {
     input.value = defaultPlace.name;

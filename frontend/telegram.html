@@ -8,18 +8,10 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none'" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -32,10 +24,10 @@
         <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
         <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
         <a href="report.html" data-i18n="nav_report">Weekly Report</a>
-        <a href="telegram.html" class="active" data-i18n="nav_telegram">Link Telegram</a>
+        <a href="telegram.html" class="active" data-i18n="nav_telegram">Telegram</a>
       </nav>
       <div class="nav-right">
-        <div class="lang-toggle" role="group" aria-label="Language switch">
+        <div class="lang-toggle" role="group" aria-label="Language">
           <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
           <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
         </div>
@@ -46,31 +38,22 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag">SMS-ready Demo · Real Telegram Bot API</span>
-        <h1 data-i18n="tg_title">Link Telegram for Demo Alerts</h1>
-        <p data-i18n="tg_sub">Scan a QR code or open the bot link on your phone and tap Start. If Telegram is off, the app always falls back to SMS preview cards.</p>
+        <h1 data-i18n="tg_title">Link Telegram</h1>
+        <p data-i18n="tg_sub">Scan a QR code or open the bot link on your phone to receive parking warnings.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-secondary btn-sm" id="tg-refresh-btn" data-i18n="refresh_now">Refresh</button>
-        <a class="btn btn-primary btn-sm" href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
       </div>
     </div>
 
     <section class="card" id="tg-status-card" style="margin-bottom:20px;">
       <div class="card-title">
         <span>Bot Status</span>
-        <span id="tg-page-badge" class="badge badge-warning">Checking...</span>
+        <span id="tg-page-badge" class="badge badge-info">Checking</span>
       </div>
-      <p id="tg-page-message" style="margin:0 0 10px; color:var(--ink-soft); font-size:0.92rem;">Checking Telegram bot token...</p>
-      <div id="tg-setup-hint" style="display:none; background:var(--gold-soft); border:1px solid #f0cf7b; border-radius:var(--radius-sm); padding:12px 14px; font-size:0.84rem; color:#5e3e00;">
-        <strong>Quick setup (takes 2 minutes):</strong>
-        <ol style="margin:6px 0 0; padding-left:18px;">
-          <li>Open Telegram, search <b>@BotFather</b>, send <code>/newbot</code>, choose a name and username ending in <code>bot</code>.</li>
-          <li>Copy the token BotFather gives you.</li>
-          <li>Copy <code>.env.example</code> to <code>.env</code> and set <code>TELEGRAM_BOT_TOKEN=your_token</code>.</li>
-          <li>Restart the server and refresh this page.</li>
-        </ol>
-        <p style="margin:8px 0 0;">Don't worry — even without a token, clicking <b>Send test message</b> below shows the bilingual <b>SMS preview</b> fallback card.</p>
+      <p id="tg-page-message" style="margin:0; color:var(--ink-soft); font-size:0.9rem;">Checking Telegram bot...</p>
+      <div id="tg-setup-hint" class="plain-callout" style="display:none; margin-top:12px;">
+        Add <code>TELEGRAM_BOT_TOKEN</code> from @BotFather in <code>.env</code> and restart the server. Without a token, SMS previews are still shown.
       </div>
     </section>
 
@@ -78,17 +61,18 @@
 
     <section class="card">
       <div class="card-title">
-        <span>Demo Vehicle Owners — Scan QR or Press Start</span>
-        <span class="demo-pill">All owners are mock</span>
+        <span>Vehicles</span>
       </div>
       <div id="tg-owners-grid" class="tg-owners-grid">
-        <div class="empty-state">Loading demo owners...</div>
+        <div class="empty-state">Loading vehicles...</div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Kathmandu</span>
+    <span class="footer-sep">·</span>
+    <span id="header-date-bs"></span>
   </footer>
 
   <script src="vendor/qrcode.min.js"></script>

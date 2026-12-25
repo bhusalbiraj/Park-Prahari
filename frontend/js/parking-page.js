@@ -1,4 +1,4 @@
-// Parking list/search/filter page with Leaflet OSM map & custom green/red markers
+// Parking list/search/filter page with Leaflet OSM map
 
 let pkMap = null;
 let pkMarkers = null;
@@ -19,7 +19,7 @@ async function loadAreasDropdown() {
   try {
     const areas = await PP.api("/api/parking/areas");
     sel.innerHTML =
-      `<option value="all">All areas (${areas.length})</option>` +
+      `<option value="all">All areas</option>` +
       areas.map((a) => `<option value="${PP.escapeHtml(a)}">${PP.escapeHtml(a)}</option>`).join("");
     pkAllAreasLoaded = true;
   } catch {}
@@ -29,7 +29,7 @@ function renderParkingCards(spots) {
   const grid = document.getElementById("pk-cards-grid");
   const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
   if (!spots.length) {
-    grid.innerHTML = `<div class="empty-state">${lang === "ne" ? "कुनै पार्किङ फेला परेन। फिल्टर परिवर्तन गरेर प्रयास गर्नुहोस्।" : "No parking spots match your filters. Try clearing the search or Free only toggle."}</div>`;
+    grid.innerHTML = `<div class="empty-state">${lang === "ne" ? "कुनै पार्किङ भेटिएन।" : "No parking spots match your search."}</div>`;
     return;
   }
 
@@ -37,30 +37,31 @@ function renderParkingCards(spots) {
     .map((s) => {
       const free = Boolean(s.is_free);
       const dirUrl = PPMap.directionsUrl(s.lat, s.lng);
+      const fee = PP.cleanLabel(s.fee_note || "");
       return `
         <article class="pk-card ${free ? "is-free" : "is-full"}">
           <div class="pk-card-top">
             <div>
-              <strong>${PP.escapeHtml(s.name)}</strong>
-              <div class="pk-card-sub">${PP.escapeHtml(s.area || s.address)} · ${PP.escapeHtml(s.type || "open lot")}</div>
+              <strong>${PP.escapeHtml(PP.cleanLabel(s.name))}</strong>
+              <div class="pk-card-sub">${PP.escapeHtml(s.area || s.address)}</div>
             </div>
             <span class="badge ${free ? "badge-free" : "badge-full"}">
-              ${free ? (lang === "ne" ? "खाली" : "FREE") : (lang === "ne" ? "भरि" : "FULL")}
+              ${free ? (lang === "ne" ? "खाली" : "Free") : (lang === "ne" ? "भरि" : "Full")}
             </span>
           </div>
           <div class="pk-card-meta">
-            <span><strong>${s.free_spots}</strong> / ${s.capacity} ${lang === "ne" ? "खाली ठाउँ" : "free spots"}</span>
-            <span>${PP.escapeHtml(s.fee_note || "Demo rate")}</span>
+            <span><strong>${s.free_spots}</strong> / ${s.capacity} ${lang === "ne" ? "खाली" : "open"}</span>
+            ${fee ? `<span>${PP.escapeHtml(fee)}</span>` : ""}
           </div>
           <div class="pk-card-actions">
             <button type="button" class="btn btn-secondary btn-sm" onclick="focusParkingSpot(${s.lat}, ${s.lng})">
-              ${lang === "ne" ? "नक्सामा हेर्नुहोस्" : "Show on map"}
+              ${lang === "ne" ? "नक्सामा" : "Map"}
             </button>
-            <a class="btn btn-himal btn-sm" href="${dirUrl}" target="_blank" rel="noopener">
-              ${lang === "ne" ? "बाटो →" : "Directions →"}
+            <a class="btn btn-secondary btn-sm" href="${dirUrl}" target="_blank" rel="noopener">
+              ${lang === "ne" ? "बाटो" : "Directions"}
             </a>
             <button type="button" class="btn btn-secondary btn-sm" onclick="toggleParkingPageSpot(${s.id}, '${PP.escapeHtml(s.code)}')">
-              ${free ? (lang === "ne" ? "भरि बनाऊ" : "Mark Full") : (lang === "ne" ? "खाली बनाऊ" : "Mark Free")}
+              ${free ? (lang === "ne" ? "भरि बनाऊ" : "Mark full") : (lang === "ne" ? "खाली बनाऊ" : "Mark free")}
             </button>
           </div>
         </article>
@@ -79,7 +80,7 @@ function focusParkingSpot(lat, lng) {
 async function toggleParkingPageSpot(id, code) {
   try {
     const updated = await PP.api(`/api/parking/${id}/toggle`, { method: "POST" });
-    PP.toast(`${code} → ${updated.is_free ? `FREE (${updated.free_spots} open)` : "FULL"}`);
+    PP.toast(`${code}: ${updated.is_free ? `Free (${updated.free_spots} open)` : "Full"}`);
     await loadParkingListAndMap();
   } catch (err) {
     PP.toast(`Error: ${err.message}`);
@@ -101,7 +102,7 @@ async function loadParkingListAndMap() {
     const spots = await PP.api(`/api/parking?${params.toString()}`);
     if (badge) {
       const freeCnt = spots.filter((s) => s.is_free).length;
-      badge.textContent = `${spots.length} shown · ${freeCnt} free`;
+      badge.textContent = `${spots.length} spots · ${freeCnt} free`;
     }
     renderParkingCards(spots);
 

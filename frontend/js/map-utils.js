@@ -16,7 +16,7 @@ const PPMap = {
     if (typeof L === "undefined") {
       const el = document.getElementById(elementId);
       if (el) {
-        el.innerHTML = `<div class="map-fallback-box">Map library could not load. Please refresh the page. / नक्सा लोड हुन सकेन। कृपया पेज रिफ्रेस गर्नुहोस्।</div>`;
+        el.innerHTML = `<div class="map-fallback-box">Map could not load. Please refresh the page.</div>`;
       }
       return null;
     }
@@ -30,7 +30,6 @@ const PPMap = {
       zoomControl: options.zoomControl !== false,
     }).setView(options.center || this.KATHMANDU_CENTER, options.zoom || 13);
 
-    // Friendly tile error banner overlay
     let errorBanner = container.parentElement.querySelector(`.map-tile-banner[data-for="${elementId}"]`);
     if (!errorBanner) {
       errorBanner = document.createElement("div");
@@ -49,8 +48,8 @@ const PPMap = {
         errorBanner.style.display = "flex";
         errorBanner.innerHTML =
           lang === "ne"
-            ? "<span>नक्साको पृष्ठभूमि लोड हुन सकेन (इन्टरनेट ढिलो वा अफलाइन हुनसक्छ)। पार्किङ पिन र दूरी भने देखिरहनेछ।</span>"
-            : "<span>Map background tiles could not load right now (slow or offline internet). Parking pins, distances, and popups still work.</span>";
+            ? "<span>नक्सा लोड हुन ढिलो भयो। पिन र दूरी भने देखिरहनेछ।</span>"
+            : "<span>Map tiles are unavailable right now. Pins and distances still work.</span>";
       } else if (tilesLoaded > 0) {
         errorBanner.style.display = "none";
       }
@@ -59,7 +58,7 @@ const PPMap = {
     const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
     });
 
     tiles.on("tileload", () => {
@@ -86,49 +85,49 @@ const PPMap = {
     const free = Boolean(spot.is_free);
     const bg = free ? "#18794e" : "#b42318";
     const ring = free ? "#ecfdf3" : "#fef3f2";
-    const label = rank != null ? `#${rank} P` : `P ${free ? spot.free_spots : 0}`;
+    const label = rank != null ? `${rank}` : `P ${free ? spot.free_spots : 0}`;
     return L.divIcon({
       className: "parking-pin-wrap",
       html: `<div class="pp-map-pin ${free ? "is-free" : "is-full"}" style="background:${bg};border-color:${ring};">${label}</div>`,
-      iconSize: [rank != null ? 52 : 48, 26],
-      iconAnchor: [rank != null ? 26 : 24, 13],
+      iconSize: [rank != null ? 28 : 44, 24],
+      iconAnchor: [rank != null ? 14 : 22, 12],
     });
   },
 
   destinationIcon(label = "Destination") {
     return L.divIcon({
       className: "dest-pin-wrap",
-      html: `<div class="pp-dest-pin" title="${PP.escapeHtml(label)}">📍</div>`,
-      iconSize: [34, 34],
-      iconAnchor: [17, 30],
+      html: `<div class="pp-dest-pin" title="${PP.escapeHtml(label)}"></div>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9],
     });
   },
 
   parkingPopupHtml(spot, opts = {}) {
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
     const free = Boolean(spot.is_free);
-    const statusTxt = free ? (lang === "ne" ? "खाली (FREE)" : "FREE") : (lang === "ne" ? "भरि (FULL)" : "FULL");
+    const statusTxt = free ? (lang === "ne" ? "खाली" : "Free") : (lang === "ne" ? "भरि" : "Full");
     const statusCol = free ? "#18794e" : "#b42318";
+    const name = PP.cleanLabel(spot.name);
     const area = spot.area || spot.address || "Kathmandu";
-    const spotType = spot.type || "open lot";
+    const fee = PP.cleanLabel(spot.fee_note || "");
     const dirUrl = this.directionsUrl(spot.lat, spot.lng, opts.fromLat, opts.fromLng);
     const distLine =
       spot.distance_m != null
-        ? `<br/>${lang === "ne" ? "दूरी" : "Distance"}: <b>${Math.round(spot.distance_m)}m</b>${spot.walk_min ? ` (~${spot.walk_min} ${lang === "ne" ? "मिनेट हिँडाइ" : "min walk"})` : ""}`
+        ? `<br/>${lang === "ne" ? "दूरी" : "Distance"}: <b>${Math.round(spot.distance_m)}m</b>${spot.walk_min ? ` (${spot.walk_min} ${lang === "ne" ? "मि. हिँडाइ" : "min walk"})` : ""}`
         : "";
     return `
-      <div style="min-width:200px;font-family:Poppins,Noto Sans Devanagari,sans-serif;line-height:1.45;">
-        <strong style="color:#143a6b;font-size:0.92rem;">${PP.escapeHtml(spot.name)}</strong><br/>
-        <span style="font-size:12px;color:#556;">${PP.escapeHtml(area)} · ${PP.escapeHtml(spotType)}</span>
+      <div style="min-width:190px;font-family:Poppins,Noto Sans Devanagari,sans-serif;line-height:1.45;">
+        <strong style="color:#143a6b;font-size:0.9rem;">${PP.escapeHtml(name)}</strong><br/>
+        <span style="font-size:12px;color:#556;">${PP.escapeHtml(area)}</span>
         <hr style="border:none;border-top:1px solid #eee;margin:6px 0;"/>
         <span style="font-size:12px;">
-          ${lang === "ne" ? "अवस्था" : "Status"}: <b style="color:${statusCol};">${statusTxt}</b><br/>
-          ${lang === "ne" ? "खाली ठाउँ" : "Free spots"}: <b>${spot.free_spots} / ${spot.capacity}</b> (${lang === "ne" ? "डेमो" : "demo"})${distLine}<br/>
-          <span style="color:#6f7c8e;">${PP.escapeHtml(spot.fee_note || "Demo rate")}</span>
+          <b style="color:${statusCol};">${statusTxt}</b> · ${spot.free_spots}/${spot.capacity} ${lang === "ne" ? "खाली" : "open"}${distLine}
+          ${fee ? `<br/><span style="color:#6f7c8e;">${PP.escapeHtml(fee)}</span>` : ""}
         </span>
         <div style="margin-top:8px;">
           <a href="${dirUrl}" target="_blank" rel="noopener" style="display:inline-block;background:#143a6b;color:#fff;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;">
-            ${lang === "ne" ? "बाटो हेर्नुहोस् →" : "Directions →"}
+            ${lang === "ne" ? "बाटो →" : "Directions →"}
           </a>
         </div>
       </div>

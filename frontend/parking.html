@@ -3,24 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kathmandu Parking — Park Prahari</title>
+  <title>Parking — Park Prahari</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="vendor/leaflet.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none'" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -33,10 +25,10 @@
         <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
         <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
         <a href="report.html" data-i18n="nav_report">Weekly Report</a>
-        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Telegram</a>
       </nav>
       <div class="nav-right">
-        <div class="lang-toggle" role="group" aria-label="Language switch">
+        <div class="lang-toggle" role="group" aria-label="Language">
           <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
           <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
         </div>
@@ -47,40 +39,32 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag">35 Demo Spots · Approximate Coordinates (Not Official Data)</span>
-        <h1 data-i18n="pk_title">Kathmandu Parking Spots</h1>
-        <p data-i18n="pk_sub">Browse legal demo parking spots across 25 Kathmandu Valley areas. Green pins are free, red pins are full.</p>
+        <h1 data-i18n="pk_title">Parking</h1>
+        <p data-i18n="pk_sub">Legal parking across Kathmandu. Green is free, red is full.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <a class="btn btn-secondary btn-sm" href="index.html#find-parking">Find near destination →</a>
-        <button class="btn btn-primary btn-sm" id="pk-refresh-btn" data-i18n="refresh_now">Refresh</button>
+        <button class="btn btn-secondary btn-sm" id="pk-refresh-btn" data-i18n="refresh_now">Refresh</button>
       </div>
     </div>
 
     <section class="card" style="padding:14px; margin-bottom:20px;">
       <div class="pk-filter-bar">
-        <input type="text" id="pk-search-input" placeholder="Search name, area, or type (e.g. Thamel, mall, basement)..." style="flex:1; min-width:220px;" />
+        <input type="text" id="pk-search-input" placeholder="Search by name, area, or type..." style="flex:1; min-width:220px;" />
         <select id="pk-area-select">
-          <option value="all">All areas (25)</option>
+          <option value="all">All areas</option>
         </select>
         <label class="pk-check-pill">
           <input type="checkbox" id="pk-free-only" />
           <span data-i18n="pk_free_only">Free only</span>
         </label>
-        <span class="badge badge-info" id="pk-count-badge">Loading...</span>
+        <span class="plain-count" id="pk-count-badge"></span>
       </div>
-      <div id="parking-map" class="pp-map" style="height:440px;"></div>
-      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:0.82rem; color:var(--ink-soft); align-items:center;">
-        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#18794e;color:#fff;font-weight:800;font-size:10px;margin-right:4px;">P</span>Free parking</span>
-        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#b42318;color:#fff;font-weight:800;font-size:10px;margin-right:4px;">P</span>Full parking</span>
-        <span style="margin-left:auto; color:var(--ink-muted);">Demo spots with approximate coordinates — not official parking data.</span>
-      </div>
+      <div id="parking-map" class="pp-map" style="height:420px;"></div>
     </section>
 
     <section class="card">
       <div class="card-title">
-        <span>Parking List</span>
-        <span class="demo-pill">Click Mark Full / Free to test live rerouting</span>
+        <span>Parking spots</span>
       </div>
       <div id="pk-cards-grid" class="pk-cards-grid">
         <div class="empty-state">Loading parking spots...</div>
@@ -89,7 +73,9 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Kathmandu</span>
+    <span class="footer-sep">·</span>
+    <span id="header-date-bs"></span>
   </footer>
 
   <script src="vendor/leaflet.js"></script>

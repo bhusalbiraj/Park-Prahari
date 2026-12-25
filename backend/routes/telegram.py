@@ -56,8 +56,8 @@ def send_test_message(body: TestMessageRequest):
     """Send a test Telegram message to a linked demo owner, returning plain-language status."""
     status = bot_worker.get_status(refresh=True)
     sms_fallback_text = (
-        "नमस्ते! यो पार्क प्रहरी (डेमो) को परीक्षण सन्देश हो।\n\n"
-        "Namaste! This is a Park Prahari demo test message."
+        "नमस्ते! यो पार्क प्रहरीको परीक्षण सन्देश हो।\n\n"
+        "Namaste! This is a Park Prahari test message."
     )
 
     if not get_bot_token():
@@ -101,8 +101,8 @@ def send_test_message(body: TestMessageRequest):
 
         plate_ne = owner["plate_ne"] or owner["plate"]
         sms_text = (
-            f"नमस्ते {owner['full_name']}! यो पार्क प्रहरी (डेमो) को परीक्षण सन्देश हो। सवारी: {plate_ne}\n\n"
-            f"Namaste {owner['full_name']}! This is a Park Prahari demo test message for {owner['plate']}."
+            f"नमस्ते {owner['full_name']}! यो पार्क प्रहरीको परीक्षण सन्देश हो। सवारी: {plate_ne}\n\n"
+            f"Namaste {owner['full_name']}! This is a Park Prahari test message for {owner['plate']}."
         )
 
         chat_id = (owner["telegram_chat_id"] or "").strip()

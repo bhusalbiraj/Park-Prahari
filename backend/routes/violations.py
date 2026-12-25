@@ -45,7 +45,7 @@ class SimulateViolationRequest(BaseModel):
     plate: str = Field(default="BA 01 PA 1001", min_length=2, max_length=32)
     zone_code: str = Field(default="Z1")
     escalate_immediately: bool = False
-    note: str | None = "Simulated via Demo Mode button (mock)"
+    note: str | None = "Test detection"
 
 
 def _save_mock_snapshot(violation_id: int, plate: str, zone_code: str, zone_type: str) -> str | None:
@@ -69,7 +69,7 @@ def _save_mock_snapshot(violation_id: int, plate: str, zone_code: str, zone_type
         cv2.putText(img, plate, (210, 228), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (15, 15, 15), 2, cv2.LINE_AA)
         # Header banner
         cv2.rectangle(img, (0, 0), (560, 36), (18, 24, 34), -1)
-        header = f"DEMO SNAPSHOT | {zone_code} ({zone_type.upper()}) | MOCK DATA"
+        header = f"PARK PRAHARI | {zone_code} ({zone_type.upper()})"
         cv2.putText(img, header, (12, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
 
         fname = f"sim_v{violation_id}_{uuid.uuid4().hex[:6]}.jpg"

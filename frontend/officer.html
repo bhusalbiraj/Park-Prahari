@@ -9,18 +9,10 @@
   <link rel="stylesheet" href="vendor/leaflet.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none'" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -33,10 +25,10 @@
         <a href="officer.html" class="active" data-i18n="nav_officer">Officer Dashboard</a>
         <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
         <a href="report.html" data-i18n="nav_report">Weekly Report</a>
-        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Telegram</a>
       </nav>
       <div class="nav-right">
-        <div class="lang-toggle" role="group" aria-label="Language switch">
+        <div class="lang-toggle" role="group" aria-label="Language">
           <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
           <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
         </div>
@@ -47,79 +39,76 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag" data-i18n="fine_note">Placeholder fine rate (demo only, not official)</span>
-        <h1 data-i18n="officer_title">Officer Review Dashboard</h1>
-        <p data-i18n="officer_sub">Review photo proof, repeat history, and send fair decisions · Auto-refreshes every 5s</p>
+        <h1 data-i18n="officer_title">Officer Dashboard</h1>
+        <p data-i18n="officer_sub">Review flagged vehicles and manage parking spots.</p>
       </div>
-      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <span id="refresh-status" class="badge badge-info">Live · 5s sync</span>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <span id="refresh-status" class="plain-count"></span>
         <button class="btn btn-secondary btn-sm" id="manual-refresh-btn" data-i18n="refresh_now">Refresh</button>
         <a class="btn btn-primary btn-sm" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
       </div>
     </div>
 
     <section class="stats-grid" id="stats-grid">
-      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="stat-pending">—</div></div>
-      <div class="stat-card crimson-top"><div class="stat-label" data-i18n="stat_footpath">Footpath Blocked</div><div class="stat-value" id="stat-footpath">—</div></div>
-      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_warning">Active Warnings</div><div class="stat-value" id="stat-warning">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="stat-cancelled">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_pending">Pending</div><div class="stat-value" id="stat-pending">—</div></div>
+      <div class="stat-card crimson-top"><div class="stat-label" data-i18n="stat_footpath">Footpath</div><div class="stat-value" id="stat-footpath">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_warning">Warnings</div><div class="stat-value" id="stat-warning">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Cancelled</div><div class="stat-value" id="stat-cancelled">—</div></div>
       <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="stat-approved">—</div></div>
-      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_free_lots">Free Parking Spots</div><div class="stat-value" id="stat-free-lots">—</div></div>
+      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_free_lots">Open lots</div><div class="stat-value" id="stat-free-lots">—</div></div>
     </section>
 
     <div class="dashboard-layout">
       <section>
         <div class="card" style="padding:12px; margin-bottom:16px;">
           <div class="card-title" style="margin-bottom:8px;">
-            <span>Kathmandu Live Map (OSM · No API key)</span>
-            <a href="parking.html" class="badge badge-free" style="text-decoration:none;">All parking →</a>
+            <span>Kathmandu Map</span>
+            <a href="parking.html" class="inline-link">All parking →</a>
           </div>
           <div id="officer-map" class="map-compact"></div>
         </div>
         <div class="tab-bar" id="status-tabs">
           <button class="tab-btn active" data-status="pending">Pending</button>
-          <button class="tab-btn" data-status="warning">Warning Timer</button>
+          <button class="tab-btn" data-status="warning">Warnings</button>
           <button class="tab-btn" data-status="approved">Approved</button>
           <button class="tab-btn" data-status="rejected">Rejected</button>
-          <button class="tab-btn" data-status="cancelled">Auto-Cancelled</button>
+          <button class="tab-btn" data-status="cancelled">Cancelled</button>
           <button class="tab-btn" data-status="all">All</button>
         </div>
         <div id="violation-list" class="violation-list">
-          <div class="empty-state">Loading violations...</div>
+          <div class="empty-state">Loading records...</div>
         </div>
       </section>
 
       <aside style="display:flex; flex-direction:column; gap:18px;">
-        <div class="card" style="border-top:4px solid var(--crimson);">
+        <div class="card">
           <div class="card-title">
-            <span>Demo: Simulate Detection</span>
-            <span class="badge badge-info">No video needed</span>
+            <span>Add Test Record</span>
           </div>
           <label class="field" style="margin-bottom:8px;">
-            Mock Vehicle Plate
+            Vehicle Plate
             <select id="sim-plate-select"></select>
           </label>
           <label class="field" style="margin-bottom:8px;">
             Zone
             <select id="sim-zone-select"></select>
           </label>
-          <label style="display:flex; align-items:center; gap:8px; font-size:0.81rem; color:var(--ink-soft); margin-bottom:12px; cursor:pointer;">
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--ink-soft); margin-bottom:12px; cursor:pointer;">
             <input type="checkbox" id="sim-instant-check" checked />
-            Send straight to Pending (skip 10s wait for quick demo)
+            Send straight to Pending
           </label>
-          <button class="btn btn-primary" style="width:100%;" id="sim-submit-btn">Simulate Detection</button>
+          <button class="btn btn-primary" style="width:100%;" id="sim-submit-btn">Add Detection</button>
         </div>
 
-        <div class="card" style="border-top:4px solid var(--himal);">
+        <div class="card">
           <div class="card-title">
-            <span>Kathmandu Parking (Demo)</span>
-            <span class="badge badge-free" id="officer-spot-count">35 lots</span>
+            <span>Nearby Parking</span>
           </div>
           <label class="field" style="margin-bottom:8px;">
-            Distance from zone
+            From zone
             <select id="finder-zone-select"></select>
           </label>
-          <div id="nearest-result" style="font-size:0.83rem; background:var(--emerald-soft); border:1px solid #b4dfc9; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
+          <div id="nearest-result" class="plain-callout" style="margin-bottom:12px;">
             Checking spots...
           </div>
           <div id="parking-list" class="parking-list">
@@ -129,11 +118,11 @@
 
         <div class="card">
           <div class="card-title">
-            <span>SMS-ready (Telegram Demo)</span>
-            <span id="tg-badge" class="badge badge-warning">Checking...</span>
+            <span>Notifications</span>
+            <span id="tg-badge" class="badge badge-info">Checking</span>
           </div>
-          <p style="margin:0; font-size:0.83rem; color:var(--ink-soft);" id="tg-note">
-            Every violation saves a Nepali + English SMS preview. Add <code>TELEGRAM_BOT_TOKEN</code> in <code>.env</code> for live Telegram delivery.
+          <p style="margin:0; font-size:0.84rem; color:var(--ink-soft);" id="tg-note">
+            Checking Telegram status...
           </p>
         </div>
       </aside>
@@ -141,7 +130,9 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Kathmandu</span>
+    <span class="footer-sep">·</span>
+    <span id="header-date-bs"></span>
   </footer>
 
   <script src="vendor/leaflet.js"></script>

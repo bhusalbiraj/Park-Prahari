@@ -145,7 +145,7 @@ def get_weekly_report():
             for r in conn.execute(
                 """
                 SELECT v.plate,
-                       COALESCE(o.full_name, 'Unregistered (Mock)') AS owner_name,
+                       COALESCE(o.full_name, 'Unregistered') AS owner_name,
                        COUNT(*) AS approved_count
                 FROM violations v
                 LEFT JOIN owners o ON o.id = v.owner_id

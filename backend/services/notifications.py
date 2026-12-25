@@ -75,8 +75,8 @@ def build_warning_parts(
             dist = round(float(sp.get("distance_m", 0)))
             en_lines.append(f"{idx}) {sp['name']} (~{dist}m)")
             ne_lines.append(f"{to_devanagari_digits(idx)}) {sp['name']} (~{to_devanagari_digits(dist)} मि.)")
-        spot_en = "Nearest free parking (demo):\n" + "\n".join(en_lines)
-        spot_ne = "नजिकका खाली पार्किङ (डेमो):\n" + "\n".join(ne_lines)
+        spot_en = "Nearest open parking:\n" + "\n".join(en_lines)
+        spot_ne = "नजिकका खाली पार्किङ:\n" + "\n".join(ne_lines)
     else:
         spot_en = "Nearby listed lots are currently full."
         spot_ne = "अहिले नजिकका सूचीकृत पार्किङ भरिएका छन्।"
@@ -84,20 +84,20 @@ def build_warning_parts(
     msg_ne = (
         f"नमस्ते! सवारी नं. {plate} — {zone_name} ({ne_zone}) मा देखियो। "
         f"कृपया {time_ne} भित्र सार्नुहोस्।\n{spot_ne}\n"
-        f"(नसारेमा रु. {to_devanagari_digits(fine)} सम्म जरिवाना हुनसक्छ — डेमो दर मात्र।)"
+        f"(नसारेमा रु. {to_devanagari_digits(fine)} सम्म जरिवाना हुनसक्छ।)"
     )
 
     msg_en = (
         f"Namaste! Vehicle {plate} was spotted at {zone_name} ({en_zone}). "
         f"Please move within {time_en}.\n{spot_en}\n"
-        f"(Placeholder demo fine: NPR {fine} — not an official rate.)"
+        f"(Fine if not moved: NPR {fine}.)"
     )
 
     if repeat_count > 0:
-        msg_ne += f"\nअघिल्लो स्वीकृत रेकर्ड (डेमो): {to_devanagari_digits(repeat_count)}"
-        msg_en += f"\nPrior approved records (demo): {repeat_count}"
+        msg_ne += f"\nअघिल्लो स्वीकृत रेकर्ड: {to_devanagari_digits(repeat_count)}"
+        msg_en += f"\nPrior approved records: {repeat_count}"
 
-    combined = f"{msg_ne}\n\n{msg_en}\n\n[Demo prototype · SMS-ready]"
+    combined = f"{msg_ne}\n\n{msg_en}"
     return {
         "ne": msg_ne,
         "en": msg_en,

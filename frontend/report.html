@@ -3,23 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Weekly Municipality Report — Park Prahari</title>
+  <title>Weekly Report — Park Prahari</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none'" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -32,10 +24,10 @@
         <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
         <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
         <a href="report.html" class="active" data-i18n="nav_report">Weekly Report</a>
-        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Telegram</a>
       </nav>
       <div class="nav-right">
-        <div class="lang-toggle" role="group" aria-label="Language switch">
+        <div class="lang-toggle" role="group" aria-label="Language">
           <button type="button" data-lang-btn="en" onclick="PP_I18N_UTIL.setLang('en')">EN</button>
           <button type="button" data-lang-btn="ne" onclick="PP_I18N_UTIL.setLang('ne')">नेपाली</button>
         </div>
@@ -46,9 +38,8 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag" data-i18n="fine_note">Placeholder fine rate (demo only, not official)</span>
-        <h1 data-i18n="rep_title">Weekly Municipality Report</h1>
-        <p id="report-meta" data-i18n="rep_sub">7-day planning summary (demo mock data, AD &amp; BS dates)</p>
+        <h1 data-i18n="rep_title">Weekly Report</h1>
+        <p id="report-meta" data-i18n="rep_sub">Last 7 days in Kathmandu.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <a class="btn btn-secondary btn-sm" href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
@@ -57,16 +48,16 @@
     </div>
 
     <section class="stats-grid">
-      <div class="stat-card"><div class="stat-label">Total Detections</div><div class="stat-value" id="r-total">—</div></div>
+      <div class="stat-card"><div class="stat-label">Total</div><div class="stat-value" id="r-total">—</div></div>
       <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="r-approved">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="r-cancelled">—</div></div>
-      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="r-pending">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Cancelled</div><div class="stat-value" id="r-cancelled">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_pending">Pending</div><div class="stat-value" id="r-pending">—</div></div>
       <div class="stat-card crimson-top"><div class="stat-label">Rejected</div><div class="stat-value" id="r-rejected">—</div></div>
     </section>
 
     <div class="dashboard-layout">
       <section class="card">
-        <div class="card-title"><span>Hotspots by Zone (Last 7 Days)</span></div>
+        <div class="card-title"><span>By Zone</span></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -75,11 +66,11 @@
                 <th>Type</th>
                 <th>Approved</th>
                 <th>Total</th>
-                <th style="min-width:140px;">Intensity</th>
+                <th style="min-width:130px;">Share</th>
               </tr>
             </thead>
             <tbody id="report-zones-body">
-              <tr><td colspan="5" style="color:var(--ink-muted);">Loading report...</td></tr>
+              <tr><td colspan="5" style="color:var(--ink-muted);">Loading...</td></tr>
             </tbody>
           </table>
         </div>
@@ -87,17 +78,17 @@
 
       <aside style="display:flex; flex-direction:column; gap:18px;">
         <div class="card">
-          <div class="card-title"><span>By Zone Type</span></div>
+          <div class="card-title"><span>By Type</span></div>
           <div id="report-types-list" style="display:flex; flex-direction:column; gap:10px;"></div>
         </div>
 
         <div class="card">
-          <div class="card-title"><span>Repeat Offenders (Demo)</span></div>
+          <div class="card-title"><span>Repeat Vehicles</span></div>
           <div id="report-repeats-list" style="font-size:0.86rem; color:var(--ink-soft);"></div>
         </div>
 
-        <div class="card" style="background:var(--crimson-soft); border-color:#ecc0c8;">
-          <div class="card-title"><span>Planning Takeaways</span></div>
+        <div class="card">
+          <div class="card-title"><span>Notes</span></div>
           <ul id="report-recommendations" style="margin:0; padding-left:18px; font-size:0.87rem; color:var(--ink-soft); display:flex; flex-direction:column; gap:6px;"></ul>
         </div>
       </aside>
@@ -105,7 +96,9 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Kathmandu</span>
+    <span class="footer-sep">·</span>
+    <span id="header-date-bs"></span>
   </footer>
 
   <script src="js/i18n.js"></script>
