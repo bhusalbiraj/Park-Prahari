@@ -60,11 +60,13 @@ function sleep(ms) {
 function renderPlateMetaCard(meta) {
   const wrap = document.getElementById("s4-plate-meta");
   if (!wrap) return;
-  const confPct = Math.round(Math.max(0, Math.min(1, Number(meta.confidence || 0))) * 100);
+  const hasScore = meta.confidence !== null && meta.confidence !== undefined && meta.box_source !== "manual" && !Number.isNaN(Number(meta.confidence));
+  const confPct = hasScore ? Math.round(Math.max(0, Math.min(1, Number(meta.confidence))) * 1000) / 10 : 0;
+  const confPctDisplay = hasScore ? `${confPct % 1 === 0 ? confPct.toFixed(0) : confPct.toFixed(1)}%` : "n/a";
   const confClass = confPct >= 80 ? "is-high" : confPct >= 50 ? "is-mid" : "is-low";
   const methodLabel =
     meta.locator_method === "saved"
-      ? "saved result"
+      ? (meta.box_source === "manual" ? "saved (manual box)" : "saved (detector)")
       : meta.locator_method === "detector"
       ? "detector (ONNX)"
       : meta.locator_method === "model"
@@ -87,6 +89,13 @@ function renderPlateMetaCard(meta) {
       ? "Mixed script"
       : "English (Latin)";
 
+  const confHtml = hasScore
+    ? `<div class="conf-meter">
+        <div class="conf-bar"><span class="${confClass}" style="width:${confPct}%"></span></div>
+        <strong>${confPctDisplay}</strong>
+      </div>`
+    : `<strong>n/a</strong>`;
+
   wrap.innerHTML = `
     <div class="plate-meta-item">
       <small>Raw OCR text</small>
@@ -99,10 +108,7 @@ function renderPlateMetaCard(meta) {
     </div>
     <div class="plate-meta-item">
       <small>Confidence</small>
-      <div class="conf-meter">
-        <div class="conf-bar"><span class="${confClass}" style="width:${confPct}%"></span></div>
-        <strong>${confPct}%</strong>
-      </div>
+      ${confHtml}
     </div>
     <div class="plate-meta-item">
       <small>Method</small>
@@ -340,8 +346,11 @@ async function runPipeline(lockOpts = null) {
     currentPlateMeta = {
       raw_ocr_text: res.raw_ocr_text || res.ocr_raw_text || "",
       normalized_plate: res.ocr_plate || "",
-      confidence: res.plate_confidence || res.ocr_confidence || 0,
+      confidence: (res.plate_confidence !== undefined && res.plate_confidence !== null)
+        ? res.plate_confidence
+        : (res.ocr_confidence !== undefined && res.ocr_confidence !== null ? res.ocr_confidence : null),
       locator_method: res.locator_method || "contour",
+      box_source: res.box_source || null,
       script: res.ocr_script || "en",
       crop_url: res.plate_crop_url || "",
     };

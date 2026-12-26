@@ -19,6 +19,7 @@ from data.seed import seed_database
 from detection.model_preloader import start_background_preload
 
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
+SAVED_FRAMES_DIR = PROJECT_ROOT / "data" / "saved_frames"
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 
@@ -83,6 +84,9 @@ app.include_router(telegram.router)
 # Serve saved violation snapshots and the plain HTML/CSS/JS frontend
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+
+SAVED_FRAMES_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/saved_frames", StaticFiles(directory=str(SAVED_FRAMES_DIR)), name="saved_frames")
 
 if FRONTEND_DIR.exists():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

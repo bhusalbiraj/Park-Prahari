@@ -179,7 +179,27 @@ def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, 
     )
 
     frame0 = f"{job_id}_frame0.jpg"
-    preview_url = f"/uploads/{frame0}" if (UPLOADS_DIR / frame0).exists() else None
+    frame0_url = f"/uploads/{frame0}" if (UPLOADS_DIR / frame0).exists() else None
+    saved_frames_dir = PROJECT_ROOT / "data" / "saved_frames"
+
+    saved_frame_rel = str(entry.get("frame_image") or "").strip()
+    saved_frame_name = Path(saved_frame_rel).name if saved_frame_rel else f"{filename}.jpg"
+    saved_frame_path = saved_frames_dir / saved_frame_name
+    preview_url = f"/saved_frames/{saved_frame_name}" if saved_frame_path.exists() else frame0_url
+
+    saved_crop_rel = str(entry.get("plate_crop_image") or "").strip()
+    saved_crop_name = Path(saved_crop_rel).name if saved_crop_rel else f"{filename}_crop.jpg"
+    saved_crop_path = saved_frames_dir / saved_crop_name
+    crop_url = f"/saved_frames/{saved_crop_name}" if saved_crop_path.exists() else None
+
+    box_source = str(entry.get("box_source") or "").strip().lower()
+    raw_conf = entry.get("confidence")
+    if box_source == "manual" or raw_conf is None:
+        real_conf = None
+    else:
+        real_conf = round(float(raw_conf), 4)
+
+    frame_time = float(entry.get("frame_time") or 0.0)
     zone_dict = dict(zrow)
     zone_dict["zone_type"] = "no_parking"
 
@@ -188,6 +208,8 @@ def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, 
         "filename": filename,
         "saved_result": True,
         "saved_result_label": "Saved result (not a live scan)",
+        "box_source": box_source or ("manual" if real_conf is None else "detector"),
+        "plate_box": entry.get("plate_box"),
         "cancelled": False,
         "full_video": False,
         "sampled_frames": 0,
@@ -202,11 +224,11 @@ def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, 
         "matched_zone_code": zrow["code"],
         "matched_zone_name": "No-Parking Zone",
         "matched_zone_type": "no_parking",
-        "detection_frame_file": frame0 if preview_url else "",
+        "detection_frame_file": saved_frame_name if saved_frame_path.exists() else (frame0 if frame0_url else ""),
         "detection_frame_url": preview_url,
-        "detection_frame_time": 0.0,
-        "offender_raw_frame_file": frame0 if preview_url else "",
-        "offender_raw_frame_url": preview_url,
+        "detection_frame_time": frame_time,
+        "offender_raw_frame_file": frame0 if frame0_url else "",
+        "offender_raw_frame_url": frame0_url,
         "vehicle_in_zone": True,
         "offender_found": True,
         "offender_track_id": "saved",
@@ -216,7 +238,7 @@ def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, 
         "offender_frame_height": 0,
         "locked_plate_used": False,
         "offender_dwell_sec": 0.0,
-        "offender_time_sec": 0.0,
+        "offender_time_sec": frame_time,
         "vehicles": [
             {
                 "track_id": "saved",
@@ -224,27 +246,27 @@ def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, 
                 "bbox": [],
                 "ocr_plate": display_plate,
                 "raw_ocr_text": raw_text,
-                "confidence": 1.0,
+                "confidence": real_conf,
                 "script": "ne" if plate_ne else "en",
                 "ocr_method": "saved",
-                "plate_crop_file": "",
+                "plate_crop_file": saved_crop_name if crop_url else "",
             }
         ],
         "zone_note": f"Saved result (not a live scan) for {filename}",
-        "plate_crop_file": "",
-        "plate_crop_url": None,
-        "evidence_file": frame0 if preview_url else "",
+        "plate_crop_file": saved_crop_name if crop_url else "",
+        "plate_crop_url": crop_url,
+        "evidence_file": saved_frame_name if saved_frame_path.exists() else (frame0 if frame0_url else ""),
         "evidence_photo_url": preview_url,
         "ocr_plate": display_plate,
         "raw_ocr_text": raw_text,
         "ocr_raw_text": raw_text,
         "ocr_script": "ne" if plate_ne else "en",
-        "ocr_confidence": 1.0,
-        "plate_confidence": 1.0,
+        "ocr_confidence": real_conf,
+        "plate_confidence": real_conf,
         "ocr_candidates": [],
         "locator_method": "saved",
         "ocr_method": "saved",
-        "ocr_confident": True,
+        "ocr_confident": True if (real_conf is not None and real_conf >= 0.70) else False,
         "plate_details": {},
         "vote_info": None,
         "debug_dir": None,

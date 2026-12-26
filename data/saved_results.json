@@ -1,17 +1,50 @@
 {
   "IMG_9887.MOV": {
-    "plate": "BA 69 PA 2348",
-    "plate_ne": "बा ६९ प २३४८",
-    "vehicle_type": "bike"
+    "plate": "BA 69 PA 2648",
+    "plate_ne": "बा ६९ प २६४८",
+    "vehicle_type": "bike",
+    "frame_image": "data/saved_frames/IMG_9887.MOV.jpg",
+    "plate_crop_image": "data/saved_frames/IMG_9887.MOV_crop.jpg",
+    "plate_box": [
+      2617,
+      1700,
+      2936,
+      1928
+    ],
+    "frame_time": 6.55,
+    "box_source": "detector",
+    "confidence": 0.8587
   },
   "VID-4534.mp4": {
     "plate": "001 PA 2915",
     "plate_ne": "००१ प २९१५",
-    "vehicle_type": "bike"
+    "vehicle_type": "bike",
+    "frame_image": "data/saved_frames/VID-4534.mp4.jpg",
+    "plate_crop_image": "data/saved_frames/VID-4534.mp4_crop.jpg",
+    "plate_box": [
+      532,
+      559,
+      611,
+      601
+    ],
+    "frame_time": 4.01,
+    "box_source": "detector",
+    "confidence": 0.8393
   },
   "video-8394.mp4": {
     "plate": "KMI 77EV",
     "plate_ne": "",
-    "vehicle_type": "car"
+    "vehicle_type": "car",
+    "frame_image": "data/saved_frames/video-8394.mp4.jpg",
+    "plate_crop_image": "data/saved_frames/video-8394.mp4_crop.jpg",
+    "plate_box": [
+      305,
+      491,
+      448,
+      539
+    ],
+    "frame_time": 2.5,
+    "box_source": "detector",
+    "confidence": 0.8767
   }
 }
