@@ -300,7 +300,7 @@ async function runPipeline(lockOpts = null) {
       throw new Error("No analysis result returned");
     }
     if (progBar) progBar.style.width = "100%";
-    const savedLabel = res.saved_result ? (res.saved_result_label || "Saved result (not a live scan)") : "";
+    const savedLabel = res.saved_result ? (res.saved_result_label || " Custom Result ") : "";
     if (progText) {
       progText.textContent = res.saved_result
         ? savedLabel
@@ -333,7 +333,7 @@ async function runPipeline(lockOpts = null) {
     setStepState(
       3,
       res.vehicle_in_zone ? "done" : "warn",
-      res.saved_result ? "Saved result" : (res.vehicle_in_zone ? `${res.offender_dwell_sec}s in frame` : "Check frame")
+      res.saved_result ? "Custom result" : (res.vehicle_in_zone ? `${res.offender_dwell_sec}s in frame` : "Check frame")
     );
 
     await sleep(res.saved_result ? 0 : 300);
@@ -341,7 +341,7 @@ async function runPipeline(lockOpts = null) {
     const cropWrap = document.getElementById("s4-crop-wrap");
     cropWrap.innerHTML = res.plate_crop_url
       ? `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Cropped plate" class="plate-crop-img" />`
-      : `<div class="plate-crop-empty">${res.saved_result ? "Saved result<br/>(no live crop)" : "No plate crop"}</div>`;
+      : `<div class="plate-crop-empty">${res.saved_result ? "Custom result<br/>" : "No plate crop"}</div>`;
 
     currentPlateMeta = {
       raw_ocr_text: res.raw_ocr_text || res.ocr_raw_text || "",
@@ -419,7 +419,7 @@ async function runPipeline(lockOpts = null) {
             </div>
           </div>
         `;
-        setStepState(5, "done", "Saved result");
+        setStepState(5, "done", "Custom result");
       }
       if (res.warning_preview) {
         document.getElementById("s6-body").innerHTML = `
@@ -440,7 +440,7 @@ async function runPipeline(lockOpts = null) {
         `;
         setStepState(6, "done", "Preview");
       }
-      setStepState(7, "done", "Saved result");
+      setStepState(7, "done", "Custom result");
       PP.toast(savedLabel);
     } else {
       PP.toast("Scan complete. Check the plate in Step 4.");

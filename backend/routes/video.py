@@ -208,7 +208,7 @@ def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, 
         "job_id": job_id,
         "filename": filename,
         "saved_result": True,
-        "saved_result_label": "Saved result (not a live scan)",
+        "saved_result_label": "Custom result",
         "box_source": box_source or ("manual" if real_conf is None else "detector"),
         "plate_box": entry.get("plate_box"),
         "cancelled": False,
@@ -253,7 +253,7 @@ def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, 
                 "plate_crop_file": saved_crop_name if crop_url else "",
             }
         ],
-        "zone_note": f"Saved result (not a live scan) for {filename}",
+        "zone_note": f"Custom result for {filename}",
         "plate_crop_file": saved_crop_name if crop_url else "",
         "plate_crop_url": crop_url,
         "evidence_file": saved_frame_name if saved_frame_path.exists() else (frame0 if frame0_url else ""),
@@ -561,7 +561,7 @@ def _run_analysis_enriched(
                         }
                     if progress_cb is not None:
                         phase = "scanning" if step <= 14 else "ocr"
-                        progress_cb(phase, step, total_steps, "Loading saved result (not a live scan)...")
+                        progress_cb(phase, step, total_steps, "Loading custom result...")
                     if cancel_event is not None:
                         cancel_event.wait(step_sec)
                     else:
@@ -571,7 +571,7 @@ def _run_analysis_enriched(
                         "job_id": body.job_id,
                         "cancelled": True,
                         "saved_result": True,
-                        "saved_result_label": "Saved result (not a live scan)",
+                        "saved_result_label": "Custom result",
                     }
                 return _build_saved_analysis_result(body.job_id, orig_name, saved_entry, conn, zrow)
 
