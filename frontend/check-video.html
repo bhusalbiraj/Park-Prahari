@@ -17,7 +17,7 @@
           <small>पार्क प्रहरी</small>
         </span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary">
         <a href="index.html" data-i18n="nav_home">Home</a>
         <a href="parking.html" data-i18n="nav_parking">Parking</a>
         <a href="check-video.html" class="active" data-i18n="nav_check_video">Check a Video</a>
@@ -44,8 +44,8 @@
       <a class="btn btn-secondary btn-sm" href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
     </div>
 
-    <section class="card" style="max-width:640px; margin:0 auto 24px;">
-      <label class="upload-drop" id="upload-drop" style="margin-bottom:12px;">
+    <section class="card" style="max-width:680px; margin:0 auto 26px; border-top:4px solid var(--line);">
+      <label class="upload-drop" id="upload-drop" style="margin-bottom:14px;">
         <input type="file" id="video-file-input" accept="video/mp4,video/quicktime,video/x-msvideo,video/webm,.mkv" hidden />
         <strong id="upload-label" class="truncate-filename">Choose or drop a video (.mp4, .mov, .webm)</strong>
         <span>The whole frame is checked as a no-parking zone.</span>
@@ -56,15 +56,15 @@
         <button type="button" class="btn btn-secondary" id="cancel-analysis-btn" style="display:none;">Cancel</button>
       </div>
 
-      <p style="margin:8px 0 0; font-size:0.8rem; color:var(--ink-muted);" id="cv-status-note">
+      <p style="margin:10px 0 0; font-size:0.84rem; color:var(--ink-muted);" id="cv-status-note">
         Upload a video to start.
       </p>
-      <div id="models-status-bar" style="margin-top:6px; font-size:0.76rem; color:var(--ink-muted);">
+      <div id="models-status-bar" style="margin-top:6px; font-size:0.78rem; color:var(--ink-muted);">
         Checking models...
       </div>
-      <div id="scan-progress-wrap" style="display:none; margin-top:10px;">
+      <div id="scan-progress-wrap" style="display:none; margin-top:12px;">
         <div class="bar-track"><div class="bar-fill" id="scan-progress-bar" style="width:15%; transition:width 0.5s ease;"></div></div>
-        <div id="scan-progress-text" style="font-size:0.76rem; color:var(--ink-muted); margin-top:4px;">Scanning...</div>
+        <div id="scan-progress-text" style="font-size:0.78rem; color:var(--ink-muted); margin-top:5px;">Scanning...</div>
       </div>
     </section>
 
@@ -115,7 +115,7 @@
             <div class="ocr-row">
               <div class="ocr-crop-col">
                 <div id="s4-crop-wrap"></div>
-                <button type="button" class="btn btn-secondary btn-sm" id="toggle-manual-box-btn" style="width:100%; margin-top:8px; font-size:0.74rem;">
+                <button type="button" class="btn btn-secondary btn-sm" id="toggle-manual-box-btn" style="width:100%; margin-top:8px; font-size:0.76rem;">
                   Select plate manually
                 </button>
               </div>
@@ -129,7 +129,7 @@
                 <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
                   <button type="button" class="btn btn-primary btn-sm" id="lookup-plate-btn">Confirm plate &amp; continue</button>
                 </div>
-                <p id="s4-hint" style="margin:6px 0 0; font-size:0.78rem; color:var(--ink-muted);"></p>
+                <p id="s4-hint" style="margin:6px 0 0; font-size:0.79rem; color:var(--ink-muted);"></p>
               </div>
             </div>
 
@@ -144,7 +144,7 @@
               <div class="canvas-wrap">
                 <canvas id="manual-plate-canvas"></canvas>
               </div>
-              <p id="manual-box-status" style="margin:6px 0 0; font-size:0.78rem; color:var(--ink-muted);">
+              <p id="manual-box-status" style="margin:6px 0 0; font-size:0.79rem; color:var(--ink-muted);">
                 Click and drag over the plate on the frame.
               </p>
             </div>
@@ -188,7 +188,18 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    <div class="footer-inner">
+      <div class="footer-links">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="parking.html" data-i18n="nav_parking">Parking</a>
+        <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+      </div>
+      <div class="footer-lane" aria-hidden="true"></div>
+      <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    </div>
   </footer>
 
   <script src="js/i18n.js"></script>

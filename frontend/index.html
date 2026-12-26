@@ -18,7 +18,7 @@
           <small>पार्क प्रहरी</small>
         </span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary">
         <a href="index.html" class="active" data-i18n="nav_home">Home</a>
         <a href="parking.html" data-i18n="nav_parking">Parking</a>
         <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
@@ -36,68 +36,363 @@
     </div>
   </header>
 
-  <main class="container">
-    <section style="padding:20px 0 24px;">
-      <div style="display:flex; align-items:center; gap:14px; margin-bottom:10px;">
-        <img src="assets/logo.png" alt="Park Prahari" class="hero-logo" onerror="this.style.display='none';" />
+  <main>
+    <section class="pp-hero">
+      <div class="pp-hero-inner">
         <div>
-          <h1 style="margin:0; font-size:2rem; color:var(--himal);">Park Prahari</h1>
-          <p data-i18n="brand_tagline" style="margin:2px 0 0; color:var(--ink-soft);">Warn first, fine only when it's fair.</p>
+          <div class="pp-hero-brand">
+            <img src="assets/logo.png" alt="Park Prahari" onerror="this.style.display='none';" />
+            <span>Park Prahari</span>
+          </div>
+          <h1>
+            <span data-i18n="lp_h1">Warn first. Fine only when it's fair.</span>
+            <small data-i18n="lp_h1s">पहिले चेतावनी, अनि मात्र जरिवाना।</small>
+          </h1>
+          <p class="pp-hero-lead" data-i18n="lp_lead">
+            Park Prahari guides drivers to legal parking in Kathmandu, warns owners before any fine, and shows officials where parking is needed.
+          </p>
+          <div class="pp-hero-actions">
+            <a class="pp-hero-cta" href="#find-parking" data-i18n="lp_cta">Find parking</a>
+            <a class="pp-hero-link" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
+          </div>
+        </div>
+
+        <div class="pp-phone-col" aria-hidden="true">
+          <div class="phone">
+            <div class="screen">
+              <div class="phone-status">
+                <span id="lp-time">9:41</span>
+                <span class="phone-sys">
+                  <span class="phone-sig"><u></u><u></u><u></u><u></u></span>
+                  5G
+                  <span class="phone-batt"></span>
+                </span>
+              </div>
+              <div class="island"></div>
+              <div class="phone-widget">
+                <small id="lp-day"></small>
+                <strong id="lp-date"></strong>
+                <span>Kathmandu</span>
+              </div>
+              <div class="phone-apps">
+                <div class="phone-app"><i style="background:linear-gradient(#fff,#f1e9f7)">🌸</i><span>Photos</span></div>
+                <div class="phone-app"><i style="background:linear-gradient(#d9dde3,#8b929e)">📷</i><span>Camera</span></div>
+                <div class="phone-app"><i style="background:linear-gradient(#bfe8b0,#6fbf73)">🗺️</i><span>Maps</span></div>
+                <div class="phone-app"><i style="background:linear-gradient(#2f80ed,#8fd0ff)">⛅</i><span>Weather</span></div>
+                <div class="phone-app"><i style="background:linear-gradient(#ffd54a 28%,#fff 28%)"></i><span>Notes</span></div>
+                <div class="phone-app"><i style="background:linear-gradient(#a9afba,#565d6a)">⚙️</i><span>Settings</span></div>
+                <div class="phone-app"><i style="background:linear-gradient(#333a47,#0b0e14)">💳</i><span>Wallet</span></div>
+                <div class="phone-app"><i style="background:linear-gradient(135deg,#1d3f8f,#071337)"><b>P</b></i><span>Prahari</span></div>
+              </div>
+              <div class="phone-dock">
+                <i style="background:linear-gradient(#6ee67a,#1fb53a)">📞</i>
+                <i style="background:linear-gradient(#63d8ff,#1677f0)">🧭</i>
+                <i style="background:linear-gradient(#7df28a,#20b83c)">💬</i>
+                <i style="background:linear-gradient(#ff7a90,#f5244a)">🎵</i>
+              </div>
+              <div class="push" role="status">
+                <i>P</i>
+                <div>
+                  <p><b>Park Prahari</b><small>now</small></p>
+                  <span id="lp-push-text"></span>
+                </div>
+              </div>
+              <div class="phone-bar"></div>
+            </div>
+          </div>
+          <button type="button" class="replay-btn" id="lp-replay" data-i18n="lp_replay">Replay</button>
+        </div>
+      </div>
+
+      <div class="pp-scene" aria-hidden="true">
+        <div class="pp-layers">
+          <img src="assets/heritage-skyline.webp" alt="" />
+        </div>
+        <div class="pp-street"></div>
+        <svg class="pp-sign" viewBox="0 0 80 170" focusable="false">
+          <defs>
+            <linearGradient id="ppPole" x1="0" x2="1">
+              <stop offset="0" stop-color="#6d7480" />
+              <stop offset=".4" stop-color="#d5d9df" />
+              <stop offset="1" stop-color="#5a606b" />
+            </linearGradient>
+          </defs>
+          <ellipse cx="42" cy="166" rx="18" ry="4" fill="#0006" />
+          <rect x="36" y="70" width="8" height="96" rx="2" fill="url(#ppPole)" />
+          <circle cx="42" cy="41" r="36" fill="#6b1119" />
+          <circle cx="40" cy="39" r="36" fill="#d5232f" />
+          <circle cx="40" cy="39" r="27" fill="#f7f6f2" />
+          <text x="40" y="54" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="44" fill="#111">P</text>
+          <path d="M21 20L59 58" stroke="#d5232f" stroke-width="8" />
+        </svg>
+        <div class="pp-car">
+          <canvas width="720" height="340"></canvas>
         </div>
       </div>
     </section>
 
-    <section class="card dest-finder-card" id="find-parking" style="margin-bottom:24px;">
-      <div class="dest-header">
-        <div>
-          <h2 data-i18n="dest_heading" style="margin:0;">Where do you want to go?</h2>
-          <p data-i18n="dest_sub" style="margin:4px 0 0; color:var(--ink-soft); font-size:0.9rem;">Search a place in Kathmandu, use your location, or click on the map.</p>
-        </div>
-        <a class="btn btn-secondary btn-sm" href="parking.html">All parking</a>
-      </div>
+    <div class="pp-ridge" aria-hidden="true">
+      <svg viewBox="0 0 1440 240" preserveAspectRatio="none">
+        <path d="M0 110L170 55 300 108 470 38 640 112 820 62 990 120 1180 44 1320 100 1440 66V240H0Z" fill="#17315f" />
+        <path d="M0 160L210 100 390 158 610 92 790 165 1010 108 1200 168 1440 112V240H0Z" fill="#34578f" />
+        <path d="M0 196L240 152 480 204 720 148 960 206 1200 158 1440 198V240H0Z" fill="#b9c9e4" />
+        <path d="M0 226C240 190 480 238 720 214S1200 190 1440 222V240H0Z" fill="#fbfaf7" />
+        <path d="M0 24Q720 104 1440 24" fill="none" stroke="#c9cfda" stroke-width="1.5" />
+        <path d="M25 28l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M61 32l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M97 35l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M133 38l22 1-2 20-18-1z" fill="#2e9e5b" />
+        <path d="M169 42l22 1-2 20-18-1z" fill="#f4b93a" />
+        <path d="M205 44l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M241 47l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M277 50l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M313 52l22 1-2 20-18-1z" fill="#2e9e5b" />
+        <path d="M349 54l22 1-2 20-18-1z" fill="#f4b93a" />
+        <path d="M385 56l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M421 58l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M457 59l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M493 60l22 1-2 20-18-1z" fill="#2e9e5b" />
+        <path d="M529 62l22 1-2 20-18-1z" fill="#f4b93a" />
+        <path d="M565 62l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M601 63l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M637 64l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M673 64l22 1-2 20-18-1z" fill="#2e9e5b" />
+        <path d="M709 64l22 1-2 20-18-1z" fill="#f4b93a" />
+        <path d="M745 64l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M781 64l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M817 63l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M853 62l22 1-2 20-18-1z" fill="#2e9e5b" />
+        <path d="M889 62l22 1-2 20-18-1z" fill="#f4b93a" />
+        <path d="M925 60l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M961 59l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M997 58l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M1033 56l22 1-2 20-18-1z" fill="#2e9e5b" />
+        <path d="M1069 54l22 1-2 20-18-1z" fill="#f4b93a" />
+        <path d="M1105 52l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M1141 50l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M1177 47l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M1213 44l22 1-2 20-18-1z" fill="#2e9e5b" />
+        <path d="M1249 42l22 1-2 20-18-1z" fill="#f4b93a" />
+        <path d="M1285 38l22 1-2 20-18-1z" fill="#1f6fd0" />
+        <path d="M1321 35l22 1-2 20-18-1z" fill="#f4f1e9" />
+        <path d="M1357 32l22 1-2 20-18-1z" fill="#d62b3a" />
+        <path d="M1393 28l22 1-2 20-18-1z" fill="#2e9e5b" />
+      </svg>
+    </div>
 
-      <div class="dest-search-row">
-        <div class="dest-input-wrap">
-          <input
-            type="text"
-            id="dest-search-input"
-            autocomplete="off"
-            placeholder="e.g. Thamel, Ason, Civil Mall, Bir Hospital..."
-          />
-          <div id="dest-suggestions" class="dest-suggestions" style="display:none;"></div>
-        </div>
-        <button type="button" class="btn btn-primary" id="dest-find-btn" data-i18n="dest_find_btn">Find parking</button>
-        <button type="button" class="btn btn-secondary" id="dest-gps-btn" data-i18n="dest_use_loc">Use my location</button>
-      </div>
+    <section class="lp-section" id="find-parking">
+      <div class="wrap">
+        <h2 data-i18n="lp_find_h">Going somewhere? Park before you arrive.</h2>
 
-      <div id="dest-status-msg" class="dest-status-note" style="display:none;"></div>
+        <div class="dest-finder-card">
+          <img src="assets/logo.png" alt="" class="find-logo" onerror="this.style.display='none';" />
 
-      <div class="dest-layout">
-        <div id="dest-results" class="dest-results-list"></div>
-        <div>
-          <div id="dest-map" class="pp-map" style="height:360px;"></div>
+          <div class="dest-header">
+            <div>
+              <h2 data-i18n="dest_heading">Where do you want to go?</h2>
+              <p data-i18n="dest_sub">Search a place in Kathmandu, use your location, or click on the map.</p>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="parking.html">All parking</a>
+          </div>
+
+          <div class="dest-search-row">
+            <div class="dest-input-wrap">
+              <input
+                type="text"
+                id="dest-search-input"
+                autocomplete="off"
+                placeholder="e.g. Thamel, Ason, Civil Mall, Bir Hospital..."
+              />
+              <div id="dest-suggestions" class="dest-suggestions" style="display:none;"></div>
+            </div>
+            <button type="button" class="btn btn-primary" id="dest-find-btn" data-i18n="dest_find_btn">Find parking</button>
+            <button type="button" class="btn btn-secondary" id="dest-gps-btn" data-i18n="dest_use_loc">Use my location</button>
+          </div>
+
+          <div class="dest-quick-chips" aria-label="Popular places">
+            <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:700;" data-i18n="lp_popular">Popular:</span>
+            <button type="button" class="dest-chip" data-quick-place="Thamel">Thamel</button>
+            <button type="button" class="dest-chip" data-quick-place="Ason">Ason</button>
+            <button type="button" class="dest-chip" data-quick-place="New Road">New Road</button>
+            <button type="button" class="dest-chip" data-quick-place="Durbar Marg">Durbar Marg</button>
+            <button type="button" class="dest-chip" data-quick-place="Putalisadak">Putalisadak</button>
+            <button type="button" class="dest-chip" data-quick-place="New Baneshwor">New Baneshwor</button>
+            <button type="button" class="dest-chip" data-quick-place="Boudhanath Stupa">Boudha</button>
+            <button type="button" class="dest-chip" data-quick-place="Lagankhel">Lagankhel</button>
+          </div>
+
+          <div id="dest-status-msg" class="dest-status-note" style="display:none;"></div>
+
+          <div class="dest-layout">
+            <div id="dest-results" class="dest-results-list"></div>
+            <div>
+              <div id="dest-map" class="pp-map" style="height:370px;"></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="goals-grid">
-      <article class="goal-card">
-        <h3 data-i18n="goal_1_title">Enforce Fairly</h3>
-        <p data-i18n="goal_1_body">Warn drivers first with a short grace timer. An officer always reviews before any fine.</p>
-      </article>
-      <article class="goal-card">
-        <h3 data-i18n="goal_2_title">Guide Smartly</h3>
-        <p data-i18n="goal_2_body">Show nearby free parking spots with distance instead of just penalizing drivers.</p>
-      </article>
-      <article class="goal-card">
-        <h3 data-i18n="goal_3_title">Plan with Data</h3>
-        <p data-i18n="goal_3_body">Turn approved reports into a hotspot map and weekly summary for city planning.</p>
-      </article>
+    <section class="lp-section is-tight-top">
+      <div class="wrap">
+        <h2 data-i18n="lp_how_h">How a warning works</h2>
+        <div class="road-steps">
+          <div class="road-stop">
+            <i>1</i>
+            <h3 data-i18n="lp_s1">Watch</h3>
+            <p data-i18n="lp_s1p">A camera spots a vehicle parked in a no-parking zone.</p>
+          </div>
+          <div class="road-stop">
+            <i>2</i>
+            <h3 data-i18n="lp_s2">Warn</h3>
+            <p data-i18n="lp_s2p">The owner gets a bilingual message with a short grace timer to move.</p>
+          </div>
+          <div class="road-stop">
+            <i>3</i>
+            <h3 data-i18n="lp_s3">Guide</h3>
+            <p data-i18n="lp_s3p">The message lists the nearest parking with free space.</p>
+          </div>
+          <div class="road-stop">
+            <i>4</i>
+            <h3 data-i18n="lp_s4">Verify</h3>
+            <p data-i18n="lp_s4p">If ignored, an officer checks the photo before any fine.</p>
+          </div>
+        </div>
+
+        <div class="goals-grid">
+          <article class="goal-card">
+            <h3 data-i18n="goal_1_title">Enforce Fairly</h3>
+            <p data-i18n="goal_1_body">Warn drivers first with a short grace timer. An officer always reviews before any fine.</p>
+          </article>
+          <article class="goal-card">
+            <h3 data-i18n="goal_2_title">Guide Smartly</h3>
+            <p data-i18n="goal_2_body">Show nearby free parking spots with distance instead of just penalizing drivers.</p>
+          </article>
+          <article class="goal-card">
+            <h3 data-i18n="goal_3_title">Plan with Data</h3>
+            <p data-i18n="goal_3_body">Turn approved reports into a hotspot map and weekly summary for city planning.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-section is-tight-top" id="about">
+      <div class="wrap">
+        <h2 data-i18n="lp_about_h">What Park Prahari aims to do</h2>
+        <p class="lp-intro" data-i18n="lp_about_intro">
+          Blocked footpaths and crowded streets often start with one problem: drivers cannot find a place to park. We guide first, warn fairly, and turn enforcement into planning data.
+        </p>
+        <div class="lp-grid-3">
+          <div class="lp-card">
+            <h3 data-i18n="lp_about_1_h">For drivers</h3>
+            <p data-i18n="lp_about_1_p">Find the 5 nearest parking spots and get warnings in Nepali and English.</p>
+          </div>
+          <div class="lp-card">
+            <h3 data-i18n="lp_about_2_h">For traffic officers</h3>
+            <p data-i18n="lp_about_2_p">Review photo proof and repeat counts. A person approves or rejects each case.</p>
+          </div>
+          <div class="lp-card">
+            <h3 data-i18n="lp_about_3_h">For city planners</h3>
+            <p data-i18n="lp_about_3_p">See hotspots and weekly reports with AD and BS dates.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-section is-tight-top" id="features">
+      <div class="wrap">
+        <h2 data-i18n="lp_feat_h">Everything in one place</h2>
+        <div class="lp-grid-3">
+          <a class="lp-card" href="parking.html">
+            <h3 data-i18n="lp_feat_1_h">Parking directory</h3>
+            <p data-i18n="lp_feat_1_p">35 spots across 25 areas, with filters and free or full status.</p>
+          </a>
+          <a class="lp-card" href="check-video.html">
+            <h3 data-i18n="lp_feat_2_h">Check a video</h3>
+            <p data-i18n="lp_feat_2_p">Upload a street clip, detect vehicles and read number plates.</p>
+          </a>
+          <a class="lp-card" href="officer.html">
+            <h3 data-i18n="lp_feat_3_h">Officer dashboard</h3>
+            <p data-i18n="lp_feat_3_p">Pending cases, photo proof and parking status.</p>
+          </a>
+          <a class="lp-card" href="heatmap.html">
+            <h3 data-i18n="lp_feat_4_h">Hotspot heatmap</h3>
+            <p data-i18n="lp_feat_4_p">Where no-parking and footpath cases cluster.</p>
+          </a>
+          <a class="lp-card" href="report.html">
+            <h3 data-i18n="lp_feat_5_h">Weekly report</h3>
+            <p data-i18n="lp_feat_5_p">A printable 7-day summary.</p>
+          </a>
+          <a class="lp-card" href="telegram.html">
+            <h3 data-i18n="lp_feat_6_h">Telegram alerts</h3>
+            <p data-i18n="lp_feat_6_p">Link by QR code and receive warnings on Telegram, or view SMS previews.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-section is-dark" id="tech">
+      <div class="wrap">
+        <h2 data-i18n="lp_tech_h">Under the hood</h2>
+        <ol class="lp-flow">
+          <li>
+            <h3 data-i18n="lp_tech_1_h">Detect</h3>
+            <p data-i18n="lp_tech_1_p">YOLOv8 and ByteTrack follow each vehicle.</p>
+          </li>
+          <li>
+            <h3 data-i18n="lp_tech_2_h">Read</h3>
+            <p data-i18n="lp_tech_2_p">Plates are located and read in English and Devanagari.</p>
+          </li>
+          <li>
+            <h3 data-i18n="lp_tech_3_h">Match</h3>
+            <p data-i18n="lp_tech_3_p">Fuzzy matching handles small reading errors.</p>
+          </li>
+          <li>
+            <h3 data-i18n="lp_tech_4_h">Alert</h3>
+            <p data-i18n="lp_tech_4_p">Telegram message, or a stored SMS preview.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="lp-section" id="faq">
+      <div class="wrap">
+        <h2 data-i18n="lp_faq_h">Questions people ask</h2>
+        <div class="lp-faq">
+          <details>
+            <summary data-i18n="lp_faq_1_q">Is this a live government service?</summary>
+            <p data-i18n="lp_faq_1_a">No. Owners, plates, parking spots and fine amounts in this repository are sample data.</p>
+          </details>
+          <details>
+            <summary data-i18n="lp_faq_2_q">Does the system fine me automatically?</summary>
+            <p data-i18n="lp_faq_2_a">No. You are warned first, and an officer reviews any case before it is approved.</p>
+          </details>
+          <details>
+            <summary data-i18n="lp_faq_3_q">Is the parking availability real time?</summary>
+            <p data-i18n="lp_faq_3_a">Not from sensors yet. Free or full status is set manually.</p>
+          </details>
+          <details>
+            <summary data-i18n="lp_faq_4_q">What comes next?</summary>
+            <p data-i18n="lp_faq_4_a">A Nepali plate model, officer login, an SMS gateway and a municipal pilot.</p>
+          </details>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    <div class="footer-inner">
+      <div class="footer-links">
+        <a href="parking.html" data-i18n="nav_parking">Parking</a>
+        <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
+        <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+      </div>
+      <div class="footer-lane" aria-hidden="true"></div>
+      <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    </div>
   </footer>
 
   <script src="vendor/leaflet.js"></script>
@@ -106,5 +401,6 @@
   <script src="js/map-utils.js"></script>
   <script src="js/kathmandu-places.js"></script>
   <script src="js/home-finder.js"></script>
+  <script src="js/landing-anim.js"></script>
 </body>
 </html>

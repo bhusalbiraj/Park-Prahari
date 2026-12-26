@@ -18,7 +18,7 @@
           <small>पार्क प्रहरी</small>
         </span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary">
         <a href="index.html" data-i18n="nav_home">Home</a>
         <a href="parking.html" data-i18n="nav_parking">Parking</a>
         <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
@@ -43,27 +43,27 @@
         <p data-i18n="officer_sub">Review evidence and repeat history. Refreshes every 5s.</p>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <span id="refresh-status" style="font-size:0.8rem; color:var(--ink-muted);">5s sync</span>
+        <span id="refresh-status" class="badge badge-info">5s sync</span>
         <button class="btn btn-secondary btn-sm" id="manual-refresh-btn" data-i18n="refresh_now">Refresh</button>
         <a class="btn btn-primary btn-sm" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
       </div>
     </div>
 
-    <section class="stats-grid" id="stats-grid">
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="stat-pending">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_footpath">Footpath Blocked</div><div class="stat-value" id="stat-footpath">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_warning">Active Warnings</div><div class="stat-value" id="stat-warning">—</div></div>
+    <section class="stats-grid stats-grid-6" id="stats-grid">
+      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="stat-pending">—</div></div>
+      <div class="stat-card crimson-top"><div class="stat-label" data-i18n="stat_footpath">Footpath Blocked</div><div class="stat-value" id="stat-footpath">—</div></div>
+      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_warning">Active Warnings</div><div class="stat-value" id="stat-warning">—</div></div>
       <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="stat-cancelled">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="stat-approved">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_free_lots">Free Parking Spots</div><div class="stat-value" id="stat-free-lots">—</div></div>
+      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="stat-approved">—</div></div>
+      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_free_lots">Free Parking Spots</div><div class="stat-value" id="stat-free-lots">—</div></div>
     </section>
 
     <div class="dashboard-layout">
       <section>
-        <div class="card" style="padding:12px; margin-bottom:16px;">
-          <div class="card-title" style="margin-bottom:8px;">
+        <div class="card" style="padding:14px; margin-bottom:18px;">
+          <div class="card-title" style="margin-bottom:10px;">
             <span>Map</span>
-            <a href="parking.html" style="font-size:0.82rem; color:var(--himal);">All parking</a>
+            <a href="parking.html" class="btn btn-secondary btn-sm">All parking</a>
           </div>
           <div id="officer-map" class="map-compact"></div>
         </div>
@@ -81,7 +81,7 @@
       </section>
 
       <aside style="display:flex; flex-direction:column; gap:16px;">
-        <div class="card">
+        <div class="card" style="border-top:4px solid var(--line);">
           <div class="card-title">
             <span>Add Entry</span>
           </div>
@@ -93,14 +93,14 @@
             Location
             <select id="sim-zone-select"></select>
           </label>
-          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--ink-soft); margin-bottom:12px; cursor:pointer;">
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--ink-soft); margin-bottom:12px; cursor:pointer;">
             <input type="checkbox" id="sim-instant-check" checked />
             Send straight to Pending
           </label>
           <button class="btn btn-primary" style="width:100%;" id="sim-submit-btn">Add Entry</button>
         </div>
 
-        <div class="card">
+        <div class="card" style="border-top:4px solid var(--sign);">
           <div class="card-title">
             <span>Nearby Parking</span>
           </div>
@@ -108,7 +108,7 @@
             Area
             <select id="finder-zone-select"></select>
           </label>
-          <div id="nearest-result" style="font-size:0.83rem; background:var(--emerald-soft); border:1px solid #b4dfc9; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
+          <div id="nearest-result" style="font-size:0.84rem; background:var(--ok-soft); border:1px solid #b1d9c1; border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:12px;">
             Checking spots...
           </div>
           <div id="parking-list" class="parking-list">
@@ -121,7 +121,7 @@
             <span>Telegram Alerts</span>
             <span id="tg-badge" class="badge badge-warning">Checking...</span>
           </div>
-          <p style="margin:0; font-size:0.83rem; color:var(--ink-soft);" id="tg-note">
+          <p style="margin:0; font-size:0.84rem; color:var(--ink-soft);" id="tg-note">
             Alerts save a Nepali + English SMS preview when Telegram is not linked.
           </p>
         </div>
@@ -130,7 +130,18 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    <div class="footer-inner">
+      <div class="footer-links">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="parking.html" data-i18n="nav_parking">Parking</a>
+        <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+      </div>
+      <div class="footer-lane" aria-hidden="true"></div>
+      <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    </div>
   </footer>
 
   <script src="vendor/leaflet.js"></script>
