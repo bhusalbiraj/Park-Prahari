@@ -1,12 +1,11 @@
-// Check a Video - 7-step animated pipeline UI with:
-//   - Multi-zone interactive drawing tool (zone-editor.js)
-//   - Staged plate details (crop, raw OCR, normalised plate, script, confidence, method badge, candidate chips)
-//   - Manual click-drag plate box fallback (plate-box.js)
-//   - 3-tier fuzzy match confirmation ("Did you mean ...?" / bilingual not-found)
+// Check a Video - step-by-step pipeline UI (full frame is checked as no-parking)
+
+const DEFAULT_ZONE_CODE = "Z1";
+const DEFAULT_SAMPLE_FPS = 2;
+const DEFAULT_MIN_SECONDS = 2;
 
 let currentJob = null;
 let analysisData = null;
-let zoneEditor = null;
 let plateBoxSelector = null;
 let currentPlateMeta = {
   raw_ocr_text: "",
@@ -17,8 +16,7 @@ let currentPlateMeta = {
   crop_url: "",
 };
 let currentFuzzy = null;
-let lastLockedBox = null; // { track_id, rel_box }
-let scanTimerId = null;
+let lastLockedBox = null;
 let currentAnalysisId = null;
 
 async function pollModelsStatus() {
@@ -26,20 +24,21 @@ async function pollModelsStatus() {
   if (!bar) return;
   try {
     const s = await PP.api("/api/video/models-status");
-    const y = s.yolo && s.yolo.ready ? "✓ YOLO" : "⏳ YOLO";
+    const y = s.yolo && s.yolo.ready ? "YOLO ready" : "YOLO loading";
     const pd = s.plate_detector && s.plate_detector.loaded
-      ? "✓ Plate Detector"
-      : (s.plate_detector && s.plate_detector.error ? "⚠ Plate Fallback" : "⏳ Plate Detector");
+      ? "Plate detector ready"
+      : (s.plate_detector && s.plate_detector.error ? "Plate fallback" : "Plate detector loading");
     const oc = s.ocr && s.ocr.loaded
-      ? "✓ EasyOCR"
-      : (s.ocr && !s.ocr.available ? "⚠ EasyOCR missing" : "⏳ EasyOCR");
-    bar.innerHTML = `Models: <strong>${y}</strong> · <strong>${pd}</strong> · <strong>${oc}</strong>` +
-      (s.all_ready ? " — ready!" : ` (warming up… ${s.elapsed_sec || 0}s)`);
+      ? "OCR ready"
+      : (s.ocr && !s.ocr.available ? "OCR unavailable" : "OCR loading");
+    bar.textContent = s.all_ready
+      ? "Models ready."
+      : `${y} · ${pd} · ${oc} (${s.elapsed_sec || 0}s)`;
     if (!s.preload_done) {
       setTimeout(pollModelsStatus, 2500);
     }
   } catch {
-    bar.textContent = "Models status unavailable — you can still upload and test.";
+    bar.textContent = "Model status unavailable.";
   }
 }
 
@@ -97,14 +96,14 @@ function renderPlateMetaCard(meta) {
       <code>${meta.normalized_plate ? PP.escapeHtml(meta.normalized_plate) : "—"}</code>
     </div>
     <div class="plate-meta-item">
-      <small>Confidence score</small>
+      <small>Confidence</small>
       <div class="conf-meter">
         <div class="conf-bar"><span class="${confClass}" style="width:${confPct}%"></span></div>
         <strong>${confPct}%</strong>
       </div>
     </div>
     <div class="plate-meta-item">
-      <small>Plate finder method</small>
+      <small>Method</small>
       <span class="badge ${methodClass}">${PP.escapeHtml(methodLabel)}</span>
     </div>
   `;
@@ -123,10 +122,10 @@ function renderFuzzyBox(fuzzy) {
     box.innerHTML = `
       <div class="fuzzy-card is-auto">
         <div>
-          <strong>✓ High-confidence match (${Math.round(fuzzy.score)}%)</strong>
+          <strong>Match found (${Math.round(fuzzy.score)}%)</strong>
           <p>${PP.escapeHtml(fuzzy.suggested_plate)} — ${PP.escapeHtml(fuzzy.matched_owner.full_name)}</p>
         </div>
-        <span class="badge badge-free">Auto-matched</span>
+        <span class="badge badge-free">Matched</span>
       </div>
     `;
     return;
@@ -137,7 +136,7 @@ function renderFuzzyBox(fuzzy) {
       <div class="fuzzy-card is-confirm">
         <div>
           <strong>Did you mean ${PP.escapeHtml(fuzzy.suggested_plate.toUpperCase())}?</strong>
-          <p>Similarity score: <strong>${Math.round(fuzzy.score)}%</strong> (${PP.escapeHtml(fuzzy.engine)}) — confirmation required before creating a violation.</p>
+          <p>Similarity: <strong>${Math.round(fuzzy.score)}%</strong>. Confirm before creating a record.</p>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button type="button" class="btn btn-primary btn-sm" id="fuzzy-confirm-btn">Confirm</button>
@@ -163,7 +162,7 @@ function renderFuzzyBox(fuzzy) {
       <div>
         <strong>No vehicle found in the database for this number plate</strong>
         <p class="fuzzy-ne">यो नम्बर प्लेट डाटाबेसमा फेला परेन</p>
-        <p style="font-size:0.76rem; opacity:0.85;">Best score: ${Math.round(fuzzy.score || 0)}% — edit the plate below or draw a tighter box around the plate.</p>
+        <p style="font-size:0.76rem; opacity:0.85;">Best score: ${Math.round(fuzzy.score || 0)}%. Edit the plate below or draw a box on the frame.</p>
       </div>
     </div>
   `;
@@ -172,7 +171,7 @@ function renderFuzzyBox(fuzzy) {
 async function handleVideoUpload(formData, labelText) {
   const note = document.getElementById("cv-status-note");
   const runBtn = document.getElementById("run-analysis-btn");
-  note.textContent = "Uploading and reading frame 1...";
+  note.textContent = "Uploading video...";
   setStepState(1, "active", "Uploading...");
   try {
     const res = await fetch("/api/video/upload", { method: "POST", body: formData });
@@ -183,32 +182,20 @@ async function handleVideoUpload(formData, labelText) {
     const data = await res.json();
     currentJob = data;
 
-    document.getElementById("upload-label").textContent = labelText || data.filename;
-    document.getElementById("s1-desc").textContent =
-      `Loaded "${data.filename}" (${data.metadata.width}×${data.metadata.height}, ~${data.metadata.duration_sec}s).`;
+    const uploadLabel = document.getElementById("upload-label");
+    const displayFile = labelText || data.filename;
+    uploadLabel.textContent = displayFile;
+    uploadLabel.title = displayFile;
+
+    const s1Desc = document.getElementById("s1-desc");
+    s1Desc.textContent = `Loaded "${displayFile}" (${data.metadata.width}×${data.metadata.height}, ~${data.metadata.duration_sec}s).`;
+    s1Desc.title = displayFile;
     setStepState(1, "done", "Done");
 
-    // Full frame is always the no-parking zone; keep zone editor hidden
-    document.getElementById("ze-preview-toggle").style.display = "none";
-    zoneEditor.setSourceKey(data.filename);
-    zoneEditor.setDefaultZones(data.default_zones || []);
-    zoneEditor.setImage(data.first_frame_url);
-    await zoneEditor.refreshPresets();
-
-    if (data.matching_preset && (data.matching_preset.zones || []).length) {
-      zoneEditor.loadZones(data.matching_preset.zones);
-      PP.toast(`Loaded saved zones "${data.matching_preset.label}" for this video!`);
-    } else {
-      zoneEditor.loadZones(data.default_zones || []);
-    }
-
-    document.getElementById("video-meta-line").textContent =
-      `Frame 1 (${data.metadata.width}×${data.metadata.height}, ${data.metadata.fps} fps, ~${data.metadata.duration_sec}s). ` +
-      `Tap/click to add corners, drag vertices to adjust, or load a saved zone preset above.`;
-
     runBtn.disabled = false;
-    note.textContent = "Ready! Edit or add zones below, then click Run 7-Step Pipeline.";
-    PP.toast("Video uploaded! Ready to analyze.");
+    runBtn.textContent = "Run";
+    note.textContent = "Ready. Click Run to analyze the full frame.";
+    PP.toast("Video uploaded.");
   } catch (err) {
     setStepState(1, "warn", "Error");
     note.textContent = err.message;
@@ -220,18 +207,12 @@ async function runPipeline(lockOpts = null) {
   if (!currentJob) return;
   const runBtn = document.getElementById("run-analysis-btn");
   const cancelBtn = document.getElementById("cancel-analysis-btn");
-  const zoneCode = document.getElementById("cv-zone-select").value || "Z1";
-  const sampleFps = Number(document.getElementById("cv-sample-fps").value || 2);
-  const fullVideo = Boolean((document.getElementById("cv-full-video-toggle") || {}).checked);
-  const minSeconds = Number(document.getElementById("cv-min-seconds").value || 2);
-  const debugOn = Boolean(document.getElementById("cv-debug-toggle").checked);
-  const activeZones = zoneEditor ? zoneEditor.getZones().filter((z) => z.visible && z.polygon.length >= 3) : [];
   const progWrap = document.getElementById("scan-progress-wrap");
   const progBar = document.getElementById("scan-progress-bar");
   const progText = document.getElementById("scan-progress-text");
 
   runBtn.disabled = true;
-  runBtn.textContent = "Analyzing frames...";
+  runBtn.textContent = "Running...";
   if (cancelBtn) {
     cancelBtn.style.display = "inline-flex";
     cancelBtn.disabled = false;
@@ -246,18 +227,16 @@ async function runPipeline(lockOpts = null) {
   const startMs = Date.now();
   if (progWrap) progWrap.style.display = "block";
   if (progBar) progBar.style.width = "4%";
-  if (progText) progText.textContent = "Starting background job...";
-  clearInterval(scanTimerId);
+  if (progText) progText.textContent = "Starting...";
 
   try {
     const payload = {
       job_id: currentJob.job_id,
-      zone_code: zoneCode,
-      zones: activeZones,
-      sample_fps: sampleFps,
-      full_video: fullVideo,
-      min_seconds: minSeconds,
-      debug: debugOn,
+      zone_code: DEFAULT_ZONE_CODE,
+      sample_fps: DEFAULT_SAMPLE_FPS,
+      full_video: false,
+      min_seconds: DEFAULT_MIN_SECONDS,
+      debug: false,
     };
     if (lockOpts && lockOpts.rel_box) {
       payload.locked_track_id = lockOpts.track_id || null;
@@ -276,7 +255,6 @@ async function runPipeline(lockOpts = null) {
     const startData = await startResp.json();
     currentAnalysisId = startData.analysis_id;
 
-    // Poll real backend progress until done / cancelled / error
     let res = null;
     while (true) {
       await sleep(800);
@@ -299,8 +277,8 @@ async function runPipeline(lockOpts = null) {
       }
       if (st.status === "cancelled") {
         setStepState(2, "warn", "Cancelled");
-        if (progText) progText.textContent = `Analysis cancelled after ${sec}s.`;
-        PP.toast("Video analysis cancelled.");
+        if (progText) progText.textContent = `Cancelled after ${sec}s.`;
+        PP.toast("Analysis cancelled.");
         return;
       }
       if (st.status === "error") {
@@ -315,42 +293,35 @@ async function runPipeline(lockOpts = null) {
     if (progText) progText.textContent = `Done in ${Math.max(1, Math.round((Date.now() - startMs) / 1000))}s.`;
     analysisData = res;
 
-    await sleep(300);
+    await sleep(250);
     const countsTxt = Object.entries(res.vehicle_type_counts || {})
-      .map(([k, v]) => `${PP.vehicleIcon(k)} ${k}: ${v}`)
+      .map(([k, v]) => `${k}: ${v}`)
       .join(" · ");
     document.getElementById("s2-desc").innerHTML = res.detector_error
       ? `<span style="color:var(--crimson);">${PP.escapeHtml(res.detector_error)}</span>`
-      : `Sampled <strong>${res.sampled_frames} frames</strong> (~${res.sample_fps} fps). Key frame at ${res.detection_frame_time}s found <strong>${res.vehicle_count_in_key_frame}</strong> vehicle(s). ${countsTxt ? `<br/>${countsTxt}` : ""}` +
-        (res.debug_dir ? `<br/><small>Debug crops saved to <code>${PP.escapeHtml(res.debug_dir)}</code></small>` : "");
+      : `Checked <strong>${res.sampled_frames} frames</strong>. Key frame at ${res.detection_frame_time}s found <strong>${res.vehicle_count_in_key_frame}</strong> vehicle(s).${countsTxt ? ` (${PP.escapeHtml(countsTxt)})` : ""}`;
+
     const s2Media = document.getElementById("s2-media");
     if (res.detection_frame_url) {
       s2Media.style.display = "block";
-      s2Media.innerHTML = `<img src="${PP.escapeHtml(res.detection_frame_url)}" alt="YOLO detections frame" class="pipeline-img" />`;
-      const prevBtn = document.getElementById("ze-preview-toggle");
-      prevBtn.style.display = "inline-flex";
-      prevBtn.textContent = "Edit zones";
-      zoneEditor.setLivePreviewImage(res.detection_frame_url);
+      s2Media.innerHTML = `<img src="${PP.escapeHtml(res.detection_frame_url)}" alt="Detected vehicle frame" class="pipeline-img" />`;
     }
-    setStepState(2, res.detector_error ? "warn" : "done", res.detector_error ? "Needs weights" : "Done");
+    setStepState(2, res.detector_error ? "warn" : "done", res.detector_error ? "Error" : "Done");
 
-    await sleep(350);
-    const ztype = res.matched_zone_type || "no_parking";
-    document.getElementById("s3-desc").innerHTML =
-      `${PP.escapeHtml(res.zone_note)} ` +
-      `<span class="badge badge-${PP.escapeHtml(ztype)}" style="margin-left:6px;">${PP.zoneLabel(ztype)}</span>`;
+    await sleep(300);
+    document.getElementById("s3-desc").textContent = res.zone_note || "Checked full frame as a no-parking zone.";
     setStepState(
       3,
       res.vehicle_in_zone ? "done" : "warn",
-      res.vehicle_in_zone ? `${res.offender_dwell_sec}s in zone` : "Check zone"
+      res.vehicle_in_zone ? `${res.offender_dwell_sec}s in frame` : "Check frame"
     );
 
-    await sleep(350);
+    await sleep(300);
     document.getElementById("s4-interactive").style.display = "block";
     const cropWrap = document.getElementById("s4-crop-wrap");
     cropWrap.innerHTML = res.plate_crop_url
       ? `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Cropped plate" class="plate-crop-img" />`
-      : `<div class="plate-crop-empty">No plate crop<br/>(draw box or type plate)</div>`;
+      : `<div class="plate-crop-empty">No plate crop</div>`;
 
     currentPlateMeta = {
       raw_ocr_text: res.raw_ocr_text || res.ocr_raw_text || "",
@@ -373,19 +344,19 @@ async function runPipeline(lockOpts = null) {
 
     let hintHtml = "";
     if (res.vote_info) {
-      hintHtml += `Voted across ${res.vote_info.total_observations} frame reading(s) (${res.vote_info.vote_count} agreed). `;
+      hintHtml += `Voted across ${res.vote_info.total_observations} reading(s) (${res.vote_info.vote_count} agreed). `;
     }
     if (res.ocr_available === false) {
-      hintHtml += "EasyOCR is not installed in this environment — type the plate below or use 'Draw box around plate' to crop it. ";
+      hintHtml += "OCR is unavailable — enter the plate below. ";
     }
     if (res.fuzzy_match && res.fuzzy_match.status === "auto_match" && res.ocr_confident) {
-      hintHtml += `High-confidence OCR matched "${PP.escapeHtml(res.ocr_plate)}". Review and click Confirm to continue.`;
-      setStepState(4, "done", "OCR matched");
+      hintHtml += `Matched "${PP.escapeHtml(res.ocr_plate)}". Review and confirm below.`;
+      setStepState(4, "done", "Matched");
     } else if (res.fuzzy_match && res.fuzzy_match.status === "confirm") {
-      hintHtml += `Uncertain match — click Confirm or Edit above. We never create a violation automatically on low confidence.`;
+      hintHtml += `Uncertain match — confirm or edit before continuing.`;
       setStepState(4, "warn", "Needs confirm");
     } else {
-      hintHtml += `No confident match yet — type a plate (e.g. <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>) or drag a box around the plate.`;
+      hintHtml += `Enter a plate (e.g. <code>Ba 1 Pa 2345</code> or <code>बा १ प २३४५</code>) or draw a box around the plate.`;
       setStepState(4, "warn", "Manual check");
     }
 
@@ -396,7 +367,7 @@ async function runPipeline(lockOpts = null) {
       )
       .join(" ");
     if (candChips) {
-      hintHtml += `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="font-size:0.74rem; color:var(--ink-muted);">OCR candidates:</span>${candChips}</div>`;
+      hintHtml += `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;"><span style="font-size:0.74rem; color:var(--ink-muted);">Candidates:</span>${candChips}</div>`;
     }
     hint.innerHTML = hintHtml;
     hint.querySelectorAll("[data-cand-plate]").forEach((btn) => {
@@ -407,31 +378,30 @@ async function runPipeline(lockOpts = null) {
     });
 
     renderParkingOptions(res.parking_options || [], false);
-    PP.toast("Pipeline scan finished! Review plate in Step 4.");
+    PP.toast("Scan complete. Check the plate in Step 4.");
   } catch (err) {
     setStepState(2, "warn", "Error");
     const msg =
       err.name === "AbortError"
-        ? "Scanning timed out after 3 minutes. Try lowering the sample rate to 2 fps, using a shorter clip, or drawing/locking the plate box manually."
+        ? "Scanning timed out. Try a shorter clip or enter the plate manually."
         : `Analysis failed: ${err.message}`;
     if (progText) progText.textContent = msg;
     PP.toast(msg);
   } finally {
-    clearInterval(scanTimerId);
     currentAnalysisId = null;
     if (cancelBtn) {
       cancelBtn.style.display = "none";
       cancelBtn.disabled = false;
     }
     runBtn.disabled = false;
-    runBtn.textContent = "Re-run 7-Step Pipeline";
+    runBtn.textContent = "Run again";
   }
 }
 
 async function handleManualPlateBox(box) {
   if (!currentJob || !analysisData) return;
   const statusEl = document.getElementById("manual-box-status");
-  statusEl.textContent = "Cropping box and running OCR across 3 preprocessed variants...";
+  statusEl.textContent = "Reading selected plate box...";
   try {
     const res = await PP.api("/api/video/manual-plate", {
       method: "POST",
@@ -441,7 +411,7 @@ async function handleManualPlateBox(box) {
         frame_file: analysisData.offender_raw_frame_file || null,
         vehicle_bbox: analysisData.offender_vehicle_bbox || null,
         track_id: analysisData.offender_track_id || null,
-        debug: Boolean(document.getElementById("cv-debug-toggle").checked),
+        debug: false,
       }),
     });
 
@@ -470,13 +440,13 @@ async function handleManualPlateBox(box) {
 
     if (res.normalized_plate) {
       document.getElementById("manual-plate-input").value = res.normalized_plate;
-      statusEl.textContent = `Manual box cropped! OCR read "${res.normalized_plate}" (${Math.round((res.confidence || 0) * 100)}%).`;
+      statusEl.textContent = `Read "${res.normalized_plate}" (${Math.round((res.confidence || 0) * 100)}%).`;
     } else {
-      statusEl.textContent = "Manual crop saved! EasyOCR couldn't read characters cleanly — please type the plate below.";
+      statusEl.textContent = "Crop saved. Could not read text cleanly — type the plate below.";
     }
   } catch (err) {
-    statusEl.textContent = `Manual crop error: ${err.message}`;
-    PP.toast(`Manual plate crop failed: ${err.message}`);
+    statusEl.textContent = `Error: ${err.message}`;
+    PP.toast(`Plate crop failed: ${err.message}`);
   }
 }
 
@@ -504,28 +474,26 @@ async function renderOwnerPreview(plateText, opts = { matchConfirmed: true, manu
       s5.innerHTML = `
         <div class="owner-mini-card">
           <div>
-            <span class="vehicle-emoji">${PP.vehicleIcon(owner.vehicle_type)}</span>
             <strong>${PP.escapeHtml(owner.full_name)}</strong>
             <span class="plate-chip">${PP.escapeHtml(owner.plate)}</span>
             ${owner.plate_ne ? `<span class="plate-chip ne">${PP.escapeHtml(owner.plate_ne)}</span>` : ""}
             <span class="badge badge-free" style="margin-left:6px;">${Math.round(fuzzy.score)}% match</span>
           </div>
           <div style="font-size:0.84rem; color:var(--ink-soft); margin-top:6px;">
-            Phone (mock): <strong>${PP.escapeHtml(owner.phone)}</strong> ·
-            Type: <strong>${PP.escapeHtml(owner.vehicle_type)}</strong> ·
-            Prior approved: <strong>${fuzzy.repeat_count}</strong> ·
-            Normalized key: <code>${PP.escapeHtml(fuzzy.normalized_plate)}</code>
+            Phone: <strong>${PP.escapeHtml(owner.phone)}</strong> ·
+            Vehicle: <strong>${PP.escapeHtml(owner.vehicle_type)}</strong> ·
+            Prior approved: <strong>${fuzzy.repeat_count}</strong>
           </div>
         </div>
       `;
-      setStepState(5, "done", "Owner found");
+      setStepState(5, "done", "Found");
     } else {
       s5.innerHTML = `
         <div class="not-found-banner">
           <div>
             <strong>${PP.escapeHtml(fuzzy.message_en || "No vehicle found in the database for this number plate")}</strong>
             <div class="ne-sub">${PP.escapeHtml(fuzzy.message_ne || "यो नम्बर प्लेट डाटाबेसमा फेला परेन")}</div>
-            <div class="hint-line">Searched key: <code>${PP.escapeHtml(fuzzy.normalized_plate || plate)}</code> · No violation was created.</div>
+            <div class="hint-line">Searched: <code>${PP.escapeHtml(fuzzy.normalized_plate || plate)}</code> · No record was created.</div>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="edit-plate-retry-btn">
             Edit plate and retry
@@ -544,7 +512,7 @@ async function renderOwnerPreview(plateText, opts = { matchConfirmed: true, manu
           setStepState(7, "waiting", "Waiting");
         });
       }
-      setStepState(4, "warn", "Try another plate");
+      setStepState(4, "warn", "Retry");
       setStepState(5, "warn", "Not found");
       setStepState(6, "waiting", "Skipped");
       setStepState(7, "waiting", "Not saved");
@@ -560,8 +528,6 @@ async function renderOwnerPreview(plateText, opts = { matchConfirmed: true, manu
 
 async function confirmAndSend(plate, opts = { matchConfirmed: true, manualOverride: true }) {
   if (!currentJob || !analysisData) return;
-  const zoneCode = document.getElementById("cv-zone-select").value || "Z1";
-  const zoneType = analysisData.matched_zone_type || "no_parking";
 
   setStepState(6, "active", "Sending...");
   try {
@@ -570,23 +536,23 @@ async function confirmAndSend(plate, opts = { matchConfirmed: true, manualOverri
       body: JSON.stringify({
         job_id: currentJob.job_id,
         plate,
-        zone_code: zoneCode,
-        zone_type: zoneType,
+        zone_code: DEFAULT_ZONE_CODE,
+        zone_type: "no_parking",
         photo_url: analysisData.evidence_photo_url || analysisData.detection_frame_url || null,
-        note: `Check a Video pipeline (${analysisData.zone_note}; locator=${currentPlateMeta.locator_method}, conf=${Math.round((currentPlateMeta.confidence || 0) * 100)}%)`,
+        note: `Check a Video (${analysisData.zone_note || "full frame"})`,
         ocr_confidence: currentPlateMeta.confidence || 0,
         match_confirmed: Boolean(opts.matchConfirmed),
         manual_override: Boolean(opts.manualOverride),
       }),
     });
-    await sleep(250);
+    await sleep(200);
 
     const sent = res.telegram_sent;
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
     document.getElementById("s6-body").innerHTML = `
       <div class="sms-card">
         <div class="sms-card-head">
-          <strong>${sent ? "Sent via Telegram Bot" : "SMS Preview (Demo Fallback)"}</strong>
+          <strong>${sent ? "Sent via Telegram" : "SMS Preview"}</strong>
           <span class="badge ${sent ? "badge-free" : "badge-no_parking"}">${PP.escapeHtml(res.telegram_status)}</span>
         </div>
         <div class="sms-lang-block">
@@ -598,20 +564,19 @@ async function confirmAndSend(plate, opts = { matchConfirmed: true, manualOverri
           <p>${PP.escapeHtml(res.warning.en)}</p>
         </div>
         <div style="font-size:0.76rem; color:var(--ink-muted); margin-top:6px;">
-          Date: ${PP.escapeHtml(res.violation.created_at.slice(0, 10))} AD · ${PP.escapeHtml(res.date_bs.bs_en)} BS (${PP.escapeHtml(res.date_bs.bs_ne)}) ·
-          Placeholder fine: <strong>NPR ${res.fine_npr}</strong> (demo only)
+          ${PP.escapeHtml(res.violation.created_at.slice(0, 10))} AD · ${PP.escapeHtml(res.date_bs.bs_en)} BS · NPR ${res.fine_npr}
         </div>
       </div>
     `;
-    setStepState(6, "done", sent ? "Telegram sent" : "SMS preview");
+    setStepState(6, "done", sent ? "Sent" : "Preview");
 
-    await sleep(250);
+    await sleep(200);
     renderParkingOptions(res.parking_options || [], true, res.violation);
     setStepState(7, "done", `Saved #${res.violation.id}`);
     PP.toast(
       lang === "ne"
-        ? `उल्लंघन #${res.violation.id} अधिकारी ड्यासबोर्डमा पठाइयो!`
-        : `Violation #${res.violation.id} sent to Officer Dashboard!`
+        ? `रेकर्ड #${res.violation.id} अधिकारी ड्यासबोर्डमा पठाइयो।`
+        : `Record #${res.violation.id} saved to Officer Dashboard.`
     );
   } catch (err) {
     setStepState(6, "warn", "Blocked");
@@ -640,7 +605,7 @@ function renderParkingOptions(spots, saved, violation) {
   const savedBanner =
     saved && violation
       ? `<div class="saved-banner">
-           <strong>✓ Saved to Officer Dashboard as #${violation.id}</strong> (with photo proof &amp; repeat count ${violation.current_repeat_count}).
+           <strong>Saved to Officer Dashboard as #${violation.id}</strong> (prior approved: ${violation.current_repeat_count}).
            <a class="btn btn-primary btn-sm" href="officer.html">Open Officer Dashboard →</a>
          </div>`
       : "";
@@ -649,55 +614,11 @@ function renderParkingOptions(spots, saved, violation) {
 }
 
 async function initCheckVideo() {
-  zoneEditor = new window.ParkZoneEditor({
-    canvas: document.getElementById("zone-canvas"),
-    sideListEl: document.getElementById("ze-side-list"),
-    presetSelectEl: document.getElementById("ze-preset-select"),
-    nameInputEl: document.getElementById("ze-name-input"),
-    minutesInputEl: document.getElementById("ze-minutes-input"),
-    typeBtnContainer: document.getElementById("ze-type-picker"),
-    onToast: (msg) => PP.toast(msg),
-  });
-
-  document.getElementById("ze-new-btn").addEventListener("click", () => zoneEditor.addNewZone("no_parking"));
-  document.getElementById("ze-close-btn").addEventListener("click", () => zoneEditor.closeSelectedShape());
-  document.getElementById("ze-undo-btn").addEventListener("click", () => zoneEditor.undoPoint());
-  document.getElementById("ze-clear-btn").addEventListener("click", () => zoneEditor.clearSelected());
-  document.getElementById("ze-default-btn").addEventListener("click", () => zoneEditor.useDefaultZones());
-
-  document.getElementById("ze-type-picker").querySelectorAll("[data-zone-type-btn]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      zoneEditor.setSelectedType(btn.getAttribute("data-zone-type-btn"));
-    });
-  });
-
-  document.getElementById("ze-preset-select").addEventListener("change", (e) => {
-    if (e.target.value) {
-      zoneEditor.loadPresetById(e.target.value);
-    }
-  });
-
-  document.getElementById("ze-save-btn").addEventListener("click", async () => {
-    const labelInput = document.getElementById("ze-save-label");
-    try {
-      await zoneEditor.saveCurrentPreset(labelInput.value || (currentJob ? currentJob.filename : "Custom Zone"));
-      labelInput.value = "";
-    } catch (err) {
-      PP.toast(`Save failed: ${err.message}`);
-    }
-  });
-
-  const prevToggle = document.getElementById("ze-preview-toggle");
-  prevToggle.addEventListener("click", () => {
-    const next = !zoneEditor.showingLivePreview;
-    zoneEditor.setShowLivePreview(next);
-    prevToggle.textContent = next ? "Edit zones" : "Live preview";
-  });
-
   plateBoxSelector = new window.PlateBoxSelector(
     document.getElementById("manual-plate-canvas"),
     handleManualPlateBox
   );
+
   document.getElementById("toggle-manual-box-btn").addEventListener("click", () => {
     const panel = document.getElementById("manual-box-panel");
     const show = panel.style.display === "none";
@@ -709,40 +630,18 @@ async function initCheckVideo() {
   document.getElementById("close-manual-box-btn").addEventListener("click", () => {
     document.getElementById("manual-box-panel").style.display = "none";
   });
+
   const lockRerunBtn = document.getElementById("lock-plate-rerun-btn");
   if (lockRerunBtn) {
     lockRerunBtn.addEventListener("click", () => {
       if (lastLockedBox) {
-        PP.toast("Locking your plate box relative to this vehicle and re-scanning…");
+        PP.toast("Re-scanning with locked plate box...");
         runPipeline(lastLockedBox);
       }
     });
   }
+
   pollModelsStatus();
-
-  try {
-    const [zones, samplesData] = await Promise.all([
-      PP.api("/api/zones"),
-      PP.api("/api/video/samples"),
-    ]);
-    zoneEditor.setDefaultZones(samplesData.default_zones || []);
-    const zSel = document.getElementById("cv-zone-select");
-    zSel.innerHTML = zones
-      .map((z) => `<option value="${PP.escapeHtml(z.code)}">${PP.escapeHtml(z.code)} · ${PP.escapeHtml(z.name)} (${z.zone_type})</option>`)
-      .join("");
-
-    const sSel = document.getElementById("sample-video-select");
-    if (samplesData.samples && samplesData.samples.length) {
-      sSel.innerHTML = samplesData.samples
-        .map((name) => `<option value="${PP.escapeHtml(name)}">${PP.escapeHtml(name)}</option>`)
-        .join("");
-    } else {
-      sSel.innerHTML = `<option value="">No sample videos in data/videos/ yet</option>`;
-      document.getElementById("load-sample-btn").disabled = true;
-    }
-  } catch (err) {
-    console.error(err);
-  }
 
   const fileInput = document.getElementById("video-file-input");
   const drop = document.getElementById("upload-drop");
@@ -769,14 +668,6 @@ async function initCheckVideo() {
     }
   });
 
-  document.getElementById("load-sample-btn").addEventListener("click", () => {
-    const sample = document.getElementById("sample-video-select").value;
-    if (!sample) return;
-    const fd = new FormData();
-    fd.append("sample_name", sample);
-    handleVideoUpload(fd, sample);
-  });
-
   document.getElementById("run-analysis-btn").addEventListener("click", () => runPipeline(null));
   const cancelBtn = document.getElementById("cancel-analysis-btn");
   if (cancelBtn) {
@@ -786,9 +677,7 @@ async function initCheckVideo() {
       cancelBtn.textContent = "Cancelling...";
       try {
         await fetch(`/api/video/analyze-cancel/${encodeURIComponent(currentAnalysisId)}`, { method: "POST" });
-      } catch {
-        // ignore network error; polling handles completion
-      }
+      } catch {}
       cancelBtn.textContent = "Cancel";
     });
   }
@@ -796,10 +685,6 @@ async function initCheckVideo() {
   document.getElementById("lookup-plate-btn").addEventListener("click", () => {
     const plate = document.getElementById("manual-plate-input").value;
     renderOwnerPreview(plate, { matchConfirmed: true, manualOverride: true });
-  });
-  document.getElementById("fill-demo-plate-btn").addEventListener("click", () => {
-    document.getElementById("manual-plate-input").value = "बा १ प २३४५";
-    renderOwnerPreview("बा १ प २३४५", { matchConfirmed: true, manualOverride: true });
   });
 }
 

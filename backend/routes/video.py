@@ -98,7 +98,7 @@ def video_models_status():
 
 @router.get("/samples")
 def list_sample_videos():
-    """List sample videos placed in data/videos/ plus default polygons and saved zone presets."""
+    """List video files placed in data/videos/."""
     VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
     files = sorted(
         f.name for f in VIDEOS_DIR.iterdir()
@@ -222,7 +222,7 @@ async def upload_or_select_video(
     file: UploadFile | None = File(default=None),
     sample_name: str | None = Form(default=None),
 ):
-    """Step 1: Save an uploaded video (or pick a sample from data/videos/) and extract frame 0."""
+    """Step 1: Save an uploaded video (or pick a file from data/videos/) and extract frame 0."""
     TEMP_VIDEO_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     job_id = f"vid_{uuid.uuid4().hex[:10]}"
@@ -247,7 +247,7 @@ async def upload_or_select_video(
         shutil.copy2(src, dest)
         display_name = safe_name
     else:
-        raise HTTPException(status_code=400, detail="Please upload a video file or select a sample video.")
+        raise HTTPException(status_code=400, detail="Please upload a video file.")
 
     preview_path = UPLOADS_DIR / f"{job_id}_frame0.jpg"
     try:
@@ -295,40 +295,42 @@ _ANALYSIS_JOBS: dict[str, dict] = {}
 _ANALYSIS_CANCEL: dict[str, threading.Event] = {}
 
 
+def _full_frame_zone(warn_seconds: int = 10) -> Zone:
+    """Return a single no-parking zone covering the entire video frame."""
+    return Zone(
+        code="FULL",
+        name="No-Parking Zone",
+        zone_type="no_parking",
+        warn_seconds=max(0, warn_seconds),
+        polygon=[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+    )
+
+
+def _save_clean_preview(raw_frame_name: str, vehicle_bbox: list[int] | None, job_id: str, vehicle_label: str | None) -> str | None:
+    """Draw only the vehicle box on the raw frame (no zone fill or zone labels)."""
+    if not raw_frame_name:
+        return None
+    raw_path = UPLOADS_DIR / raw_frame_name
+    if not raw_path.exists():
+        return None
+    frame = cv2.imread(str(raw_path))
+    if frame is None:
+        return None
+    if vehicle_bbox and len(vehicle_bbox) == 4:
+        x1, y1, x2, y2 = [int(v) for v in vehicle_bbox]
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (26, 115, 232), 2)
+        if vehicle_label:
+            ty = max(20, y1 - 8)
+            cv2.putText(frame, vehicle_label, (x1, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3, cv2.LINE_AA)
+            cv2.putText(frame, vehicle_label, (x1, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 1, cv2.LINE_AA)
+    out_name = f"{job_id}_clean_detected.jpg"
+    cv2.imwrite(str(UPLOADS_DIR / out_name), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    return out_name
+
+
 def _resolve_active_zones(body: AnalyzeVideoRequest, zrow) -> list[Zone]:
-    active_zones: list[Zone] = []
-    if body.zones:
-        for idx, zs in enumerate(body.zones, start=1):
-            if not zs.visible or len(zs.polygon) < 3:
-                continue
-            zt = zs.zone_type if zs.zone_type in ("no_parking", "footpath") else "no_parking"
-            ws = (
-                int(zs.warn_seconds)
-                if zs.warn_seconds is not None
-                else int(round((zs.warn_minutes if zs.warn_minutes is not None else 0.17) * 60))
-            )
-            active_zones.append(
-                Zone(
-                    code=(zs.code or f"Z{idx}").upper(),
-                    name=zs.name.strip() or f"Zone {idx}",
-                    zone_type=zt,
-                    warn_seconds=max(0, ws),
-                    polygon=[(float(p[0]), float(p[1])) for p in zs.polygon],
-                )
-            )
-    if not active_zones:
-        ztype = body.zone_type if body.zone_type in ("no_parking", "footpath") else zrow["zone_type"]
-        poly = body.polygon if body.polygon and len(body.polygon) >= 3 else _default_polygon(ztype)
-        active_zones.append(
-            Zone(
-                code=zrow["code"],
-                name=zrow["name"],
-                zone_type=ztype,
-                warn_seconds=int(zrow["warn_seconds"]),
-                polygon=[(float(p[0]), float(p[1])) for p in poly],
-            )
-        )
-    return active_zones
+    # Always treat the whole video frame as a single no-parking zone.
+    return [_full_frame_zone(int(zrow["warn_seconds"]))]
 
 
 def _run_analysis_enriched(
@@ -367,20 +369,43 @@ def _run_analysis_enriched(
             cancel_event=cancel_event,
         )
 
-        result["detection_frame_url"] = (
-            f"/uploads/{result['detection_frame_file']}" if result["detection_frame_file"] else None
+        clean_preview = _save_clean_preview(
+            result.get("offender_raw_frame_file") or "",
+            result.get("offender_vehicle_bbox"),
+            body.job_id,
+            result.get("offender_vehicle_type"),
         )
+        fallback_frame = f"{body.job_id}_frame0.jpg"
+        if clean_preview:
+            preview_url = f"/uploads/{clean_preview}"
+        elif (UPLOADS_DIR / fallback_frame).exists():
+            preview_url = f"/uploads/{fallback_frame}"
+        else:
+            preview_url = None
+
+        result["detection_frame_url"] = preview_url
         result["offender_raw_frame_url"] = (
             f"/uploads/{result['offender_raw_frame_file']}" if result.get("offender_raw_frame_file") else None
         )
         result["plate_crop_url"] = (
             f"/uploads/{result['plate_crop_file']}" if result["plate_crop_file"] else None
         )
-        result["evidence_photo_url"] = (
-            f"/uploads/{result['evidence_file']}" if result["evidence_file"] else None
-        )
+        result["evidence_photo_url"] = preview_url
         result["zone"] = dict(zrow)
-        result["zone"]["zone_type"] = result.get("matched_zone_type", zrow["zone_type"])
+        result["zone"]["zone_type"] = "no_parking"
+        result["matched_zone_type"] = "no_parking"
+        result["matched_zone_name"] = "No-Parking Zone"
+        if result.get("offender_vehicle_type"):
+            dwell = result.get("offender_dwell_sec") or 0
+            result["zone_note"] = (
+                f"{result['offender_vehicle_type']} detected in frame (~{dwell}s)"
+                if dwell > 0
+                else f"{result['offender_vehicle_type']} detected in frame"
+            )
+        elif result.get("detector_error"):
+            result["zone_note"] = result["detector_error"]
+        else:
+            result["zone_note"] = "No vehicles were detected in the sampled frames. You can enter a plate manually."
 
         fuzzy_match = None
         owner_lookup = None
@@ -530,7 +555,7 @@ def analyze_video(body: AnalyzeVideoRequest):
             status_code=400,
             detail=(
                 f"Could not finish analyzing this video ({exc}). "
-                "Please try another clip, adjust the zone, or enter the number plate manually."
+                "Please try another clip or enter the number plate manually."
             ),
         )
 
@@ -716,7 +741,7 @@ def confirm_video_violation(body: ConfirmVideoRequest):
                 int(tg_sent),
                 tg_status,
                 repeat_count,
-                body.note or "Created from Check a Video pipeline (demo)",
+                body.note or "Created from Check a Video",
                 ts,
                 bs_info["bs_en"],
                 ts,
