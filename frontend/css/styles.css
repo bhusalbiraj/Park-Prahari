@@ -120,14 +120,14 @@ code {
 }
 
 .nav-wrap {
-  max-width: 1180px;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 10px 22px;
+  padding: 12px 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 64px;
+  gap: 28px;
+  min-height: 70px;
 }
 
 .brand {
@@ -183,18 +183,13 @@ code {
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 14px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  gap: 24px;
   padding: 4px 0;
 }
 
-.nav-links::-webkit-scrollbar {
-  display: none;
-}
-
 .nav-links a {
-  padding: 6px 2px;
+  padding: 8px 4px;
   font-size: 0.9rem;
   font-weight: 600;
   color: rgba(244, 241, 233, 0.8);
@@ -216,7 +211,7 @@ code {
 .nav-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   flex-shrink: 0;
 }
 
