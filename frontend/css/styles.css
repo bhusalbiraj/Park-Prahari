@@ -977,12 +977,14 @@ code {
   height: 100%;
   object-fit: cover;
   object-position: 45% bottom;
-  filter: brightness(0.16) saturate(0.55);
-  transition: filter 1.4s ease, translate 0.45s ease-out;
+  opacity: 0.45;
+  filter: brightness(0.12) saturate(0.55);
+  transition: filter 1.4s ease, opacity 1.4s ease, translate 0.45s ease-out;
 }
 
 .pp-hero.lit .pp-layers img {
-  filter: none;
+  opacity: 0.55;
+  filter: brightness(0.65);
 }
 
 .pp-street {
