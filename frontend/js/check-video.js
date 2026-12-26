@@ -188,7 +188,7 @@ async function handleVideoUpload(formData, labelText) {
       `Loaded "${data.filename}" (${data.metadata.width}×${data.metadata.height}, ~${data.metadata.duration_sec}s).`;
     setStepState(1, "done", "Done");
 
-    document.getElementById("zone-editor-card").style.display = "block";
+    // Full frame is always the no-parking zone; keep zone editor hidden
     document.getElementById("ze-preview-toggle").style.display = "none";
     zoneEditor.setSourceKey(data.filename);
     zoneEditor.setDefaultZones(data.default_zones || []);
