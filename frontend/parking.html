@@ -18,7 +18,7 @@
           <small>पार्क प्रहरी</small>
         </span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary">
         <a href="index.html" data-i18n="nav_home">Home</a>
         <a href="parking.html" class="active" data-i18n="nav_parking">Parking</a>
         <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
@@ -48,7 +48,7 @@
       </div>
     </div>
 
-    <section class="card" style="padding:14px; margin-bottom:20px;">
+    <section class="card" style="padding:16px; margin-bottom:22px;">
       <div class="pk-filter-bar">
         <input type="text" id="pk-search-input" placeholder="Search name, area, or type..." style="flex:1; min-width:220px;" />
         <select id="pk-area-select">
@@ -58,9 +58,9 @@
           <input type="checkbox" id="pk-free-only" />
           <span data-i18n="pk_free_only">Free only</span>
         </label>
-        <span id="pk-count-badge" style="font-size:0.84rem; color:var(--ink-muted);">Loading...</span>
+        <span id="pk-count-badge" class="badge badge-info">Loading...</span>
       </div>
-      <div id="parking-map" class="pp-map" style="height:420px;"></div>
+      <div id="parking-map" class="pp-map" style="height:430px;"></div>
     </section>
 
     <section class="card">
@@ -74,7 +74,18 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    <div class="footer-inner">
+      <div class="footer-links">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
+        <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="report.html" data-i18n="nav_report">Weekly Report</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+      </div>
+      <div class="footer-lane" aria-hidden="true"></div>
+      <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    </div>
   </footer>
 
   <script src="vendor/leaflet.js"></script>
