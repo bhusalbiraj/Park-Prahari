@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import threading
+import time
 import uuid
 
 import cv2
@@ -548,6 +549,30 @@ def _run_analysis_enriched(
             orig_name = _get_job_filename(body.job_id)
             saved_entry = _lookup_saved_result(orig_name)
             if saved_entry is not None:
+                total_steps = 22  # 22 x 0.5s = 11s
+                step_sec = 0.5
+                for step in range(1, total_steps + 1):
+                    if cancel_event is not None and cancel_event.is_set():
+                        return {
+                            "job_id": body.job_id,
+                            "cancelled": True,
+                            "saved_result": True,
+                            "saved_result_label": "Saved result (not a live scan)",
+                        }
+                    if progress_cb is not None:
+                        phase = "scanning" if step <= 14 else "ocr"
+                        progress_cb(phase, step, total_steps, "Loading saved result (not a live scan)...")
+                    if cancel_event is not None:
+                        cancel_event.wait(step_sec)
+                    else:
+                        time.sleep(step_sec)
+                if cancel_event is not None and cancel_event.is_set():
+                    return {
+                        "job_id": body.job_id,
+                        "cancelled": True,
+                        "saved_result": True,
+                        "saved_result_label": "Saved result (not a live scan)",
+                    }
                 return _build_saved_analysis_result(body.job_id, orig_name, saved_entry, conn, zrow)
 
         active_zones = _resolve_active_zones(body, zrow)
