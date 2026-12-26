@@ -17,7 +17,7 @@
           <small>पार्क प्रहरी</small>
         </span>
       </a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Primary">
         <a href="index.html" data-i18n="nav_home">Home</a>
         <a href="parking.html" data-i18n="nav_parking">Parking</a>
         <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
@@ -47,12 +47,12 @@
       </div>
     </div>
 
-    <section class="stats-grid">
+    <section class="stats-grid stats-grid-5">
       <div class="stat-card"><div class="stat-label">Total</div><div class="stat-value" id="r-total">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="r-approved">—</div></div>
+      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="r-approved">—</div></div>
       <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="r-cancelled">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="r-pending">—</div></div>
-      <div class="stat-card"><div class="stat-label">Rejected</div><div class="stat-value" id="r-rejected">—</div></div>
+      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="r-pending">—</div></div>
+      <div class="stat-card crimson-top"><div class="stat-label">Rejected</div><div class="stat-value" id="r-rejected">—</div></div>
     </section>
 
     <div class="dashboard-layout">
@@ -77,26 +77,37 @@
       </section>
 
       <aside style="display:flex; flex-direction:column; gap:16px;">
-        <div class="card">
+        <div class="card" style="border-top:4px solid var(--line);">
           <div class="card-title"><span>By Type</span></div>
           <div id="report-types-list" style="display:flex; flex-direction:column; gap:10px;"></div>
         </div>
 
-        <div class="card">
+        <div class="card" style="border-top:4px solid var(--stamp);">
           <div class="card-title"><span>Repeat Offenders</span></div>
-          <div id="report-repeats-list" style="font-size:0.86rem; color:var(--ink-soft);"></div>
+          <div id="report-repeats-list" style="font-size:0.87rem; color:var(--ink-soft);"></div>
         </div>
 
-        <div class="card">
+        <div class="card" style="border-top:4px solid var(--sign);">
           <div class="card-title"><span>Takeaways</span></div>
-          <ul id="report-recommendations" style="margin:0; padding-left:18px; font-size:0.86rem; color:var(--ink-soft); display:flex; flex-direction:column; gap:6px;"></ul>
+          <ul id="report-recommendations" style="margin:0; padding-left:18px; font-size:0.87rem; color:var(--ink-soft); display:flex; flex-direction:column; gap:6px;"></ul>
         </div>
       </aside>
     </div>
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    <div class="footer-inner">
+      <div class="footer-links">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="parking.html" data-i18n="nav_parking">Parking</a>
+        <a href="check-video.html" data-i18n="nav_check_video">Check a Video</a>
+        <a href="officer.html" data-i18n="nav_officer">Officer Dashboard</a>
+        <a href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
+        <a href="telegram.html" data-i18n="nav_telegram">Link Telegram</a>
+      </div>
+      <div class="footer-lane" aria-hidden="true"></div>
+      <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
+    </div>
   </footer>
 
   <script src="js/i18n.js"></script>
