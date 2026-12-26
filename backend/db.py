@@ -1,8 +1,4 @@
-"""SQLite database helper for Park Prahari.
-
-All records stored here are mock data for the hackathon prototype.
-"""
-# hi. i am new contributor
+"""SQLite database helper for Park Prahari."""
 
 from __future__ import annotations
 
@@ -48,7 +44,7 @@ CREATE TABLE IF NOT EXISTS parking_spots (
     capacity INTEGER NOT NULL DEFAULT 20,
     free_spots INTEGER NOT NULL DEFAULT 10,
     is_free INTEGER NOT NULL DEFAULT 1,
-    fee_note TEXT NOT NULL DEFAULT 'Demo rate',
+    fee_note TEXT NOT NULL DEFAULT 'Standard rate',
     updated_at TEXT NOT NULL
 );
 

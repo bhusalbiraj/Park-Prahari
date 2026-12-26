@@ -1,9 +1,7 @@
 """Polite bilingual (Nepali + English) warning builder and Telegram Bot API sender.
 
-In the UI this is presented as "SMS-ready". For the hackathon demo, warnings
-go through a Telegram Bot when TELEGRAM_BOT_TOKEN is set in .env and the owner
-has pressed Start on the bot (storing their telegram_chat_id).
-Every violation also stores the SMS preview text as a fallback.
+Warnings are sent through a Telegram Bot when TELEGRAM_BOT_TOKEN is set in .env
+and the owner has started the bot. Every violation also saves the SMS preview text.
 """
 
 from __future__ import annotations
@@ -47,7 +45,7 @@ def _minutes_text(warn_seconds: int) -> tuple[str, str]:
     if warn_seconds >= 60:
         mins = max(1, round(warn_seconds / 60))
         return f"{mins} min", f"{to_devanagari_digits(mins)} मिनेट"
-    # For quick demo countdowns (e.g. 10s), show seconds clearly and mention <1 min
+    # For short countdowns under 1 min, show seconds clearly
     return f"{warn_seconds} sec (under 1 min)", f"{to_devanagari_digits(warn_seconds)} सेकेन्ड (१ मिनेटभित्र)"
 
 
@@ -75,8 +73,8 @@ def build_warning_parts(
             dist = round(float(sp.get("distance_m", 0)))
             en_lines.append(f"{idx}) {sp['name']} (~{dist}m)")
             ne_lines.append(f"{to_devanagari_digits(idx)}) {sp['name']} (~{to_devanagari_digits(dist)} मि.)")
-        spot_en = "Nearest free parking (demo):\n" + "\n".join(en_lines)
-        spot_ne = "नजिकका खाली पार्किङ (डेमो):\n" + "\n".join(ne_lines)
+        spot_en = "Nearest free parking:\n" + "\n".join(en_lines)
+        spot_ne = "नजिकका खाली पार्किङ:\n" + "\n".join(ne_lines)
     else:
         spot_en = "Nearby listed lots are currently full."
         spot_ne = "अहिले नजिकका सूचीकृत पार्किङ भरिएका छन्।"
@@ -84,20 +82,20 @@ def build_warning_parts(
     msg_ne = (
         f"नमस्ते! सवारी नं. {plate} — {zone_name} ({ne_zone}) मा देखियो। "
         f"कृपया {time_ne} भित्र सार्नुहोस्।\n{spot_ne}\n"
-        f"(नसारेमा रु. {to_devanagari_digits(fine)} सम्म जरिवाना हुनसक्छ — डेमो दर मात्र।)"
+        f"(नसारेमा रु. {to_devanagari_digits(fine)} सम्म जरिवाना हुनसक्छ।)"
     )
 
     msg_en = (
         f"Namaste! Vehicle {plate} was spotted at {zone_name} ({en_zone}). "
         f"Please move within {time_en}.\n{spot_en}\n"
-        f"(Placeholder demo fine: NPR {fine} — not an official rate.)"
+        f"(Estimated fine: NPR {fine})"
     )
 
     if repeat_count > 0:
-        msg_ne += f"\nअघिल्लो स्वीकृत रेकर्ड (डेमो): {to_devanagari_digits(repeat_count)}"
-        msg_en += f"\nPrior approved records (demo): {repeat_count}"
+        msg_ne += f"\nअघिल्लो स्वीकृत रेकर्ड: {to_devanagari_digits(repeat_count)}"
+        msg_en += f"\nPrior approved records: {repeat_count}"
 
-    combined = f"{msg_ne}\n\n{msg_en}\n\n[Demo prototype · SMS-ready]"
+    combined = f"{msg_ne}\n\n{msg_en}"
     return {
         "ne": msg_ne,
         "en": msg_en,
@@ -151,7 +149,7 @@ def send_telegram_message(chat_id: str | None, text: str) -> tuple[bool, str]:
 
 
 def fetch_recent_bot_chats(limit: int = 10) -> dict:
-    """List chat IDs of people who recently pressed Start on the demo bot."""
+    """List chat IDs of people who recently pressed Start on the bot."""
     token = get_bot_token()
     if not token:
         return {"configured": False, "chats": [], "message": "Set TELEGRAM_BOT_TOKEN in .env first."}

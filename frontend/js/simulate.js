@@ -1,4 +1,4 @@
-// Demo Mode simulate-detection panel for officer.html
+// Quick test-entry panel on officer.html
 
 async function initSimulatePanel() {
   const plateSelect = document.getElementById("sim-plate-select");
@@ -14,7 +14,7 @@ async function initSimulatePanel() {
     plateSelect.innerHTML = owners
       .map(
         (o) =>
-          `<option value="${PP.escapeHtml(o.plate)}">${PP.escapeHtml(o.plate)} — ${PP.escapeHtml(o.full_name.replace(" (Mock)", ""))} (${o.approved_violations} prior)</option>`
+          `<option value="${PP.escapeHtml(o.plate)}">${PP.escapeHtml(o.plate)} — ${PP.escapeHtml(o.full_name)} (${o.approved_violations} prior)</option>`
       )
       .join("");
     zoneSelect.innerHTML = zones
@@ -24,7 +24,7 @@ async function initSimulatePanel() {
       })
       .join("");
   } catch (err) {
-    console.error("simulate panel init failed:", err);
+    console.error("panel init failed:", err);
   }
 
   btn.addEventListener("click", async () => {
@@ -32,13 +32,13 @@ async function initSimulatePanel() {
     const zone_code = zoneSelect.value || "Z1";
     const escalate_immediately = document.getElementById("sim-instant-check").checked;
     btn.disabled = true;
-    btn.textContent = "Simulating...";
+    btn.textContent = "Adding...";
     try {
       const v = await PP.api("/api/violations/simulate", {
         method: "POST",
         body: JSON.stringify({ plate, zone_code, escalate_immediately }),
       });
-      PP.toast(`Simulated #${v.id} (${v.zone_code}) -> ${PP.statusLabel(v.status)}`);
+      PP.toast(`Added #${v.id} (${v.zone_code}) -> ${PP.statusLabel(v.status)}`);
       // Jump to Warning tab if it started a countdown, otherwise stay/refresh Pending
       const targetTab = v.status === "warning" ? "warning" : "pending";
       const tabBtn = document.querySelector(`#status-tabs .tab-btn[data-status="${targetTab}"]`);
@@ -47,10 +47,10 @@ async function initSimulatePanel() {
         await window.refreshOfficerAll();
       }
     } catch (err) {
-      PP.toast(`Simulation error: ${err.message}`);
+      PP.toast(`Error: ${err.message}`);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Simulate Detection";
+      btn.textContent = "Add Entry";
     }
   });
 }

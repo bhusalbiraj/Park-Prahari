@@ -7,7 +7,7 @@ Runs as a background daemon thread inside FastAPI's lifespan when
 Supported messages from drivers:
 - `/start <PLATE>` (deep link: https://t.me/<bot>?start=BA1PA2345)
 - `/start` (asks the driver to reply with their number plate)
-- `<PLATE>` (any plain text message matching a demo owner plate)
+- `<PLATE>` (any plain text message matching a registered plate)
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ class TelegramBotWorker:
             "bot_name": bot_name,
             "bot_url": f"https://t.me/{username}" if username else "",
             "polling_active": running,
-            "label": "SMS-ready (Telegram demo bot)",
+            "label": "SMS-ready (Telegram bot)",
         }
 
     def get_status(self, refresh: bool = True) -> dict:
@@ -158,9 +158,9 @@ class TelegramBotWorker:
                 if ok and owner:
                     send_telegram_message(
                         cid,
-                        f"नमस्ते! पार्क प्रहरी डेमो अलर्ट सफलतापूर्वक जोडियो।\n"
+                        f"नमस्ते! पार्क प्रहरी अलर्ट सफलतापूर्वक जोडियो।\n"
                         f"सवारी नं.: {owner['plate']} ({owner.get('plate_ne', '')})\n\n"
-                        f"Namaste! Your phone is now linked to {owner['plate']} ({owner['full_name']}) for Park Prahari demo warnings.",
+                        f"Namaste! Your phone is now linked to {owner['plate']} ({owner['full_name']}) for Park Prahari warnings.",
                     )
                 else:
                     send_telegram_message(
@@ -171,9 +171,9 @@ class TelegramBotWorker:
             else:
                 send_telegram_message(
                     cid,
-                    "नमस्ते! पार्क प्रहरी (डेमो) मा स्वागत छ।\n"
+                    "नमस्ते! पार्क प्रहरीमा स्वागत छ।\n"
                     "कृपया आफ्नो सवारीको नम्बर प्लेट पठाउनुहोस् (उदाहरण: Ba 1 Pa 2345 वा बा १ प २३४५)।\n\n"
-                    "Namaste! Welcome to Park Prahari (Demo).\n"
+                    "Namaste! Welcome to Park Prahari.\n"
                     "Please reply with your vehicle number plate to link alerts (e.g. Ba 1 Pa 2345).",
                 )
             return
@@ -184,8 +184,8 @@ class TelegramBotWorker:
             if ok and owner:
                 send_telegram_message(
                     cid,
-                    f"जोडियो! {owner['plate']} ({owner.get('plate_ne', '')}) को लागि पार्क प्रहरी डेमो सूचना अब यहाँ आउनेछ।\n\n"
-                    f"Linked! Demo warnings for {owner['plate']} will now arrive in this chat.",
+                    f"जोडियो! {owner['plate']} ({owner.get('plate_ne', '')}) को लागि पार्क प्रहरी सूचना अब यहाँ आउनेछ।\n\n"
+                    f"Linked! Warnings for {owner['plate']} will now arrive in this chat.",
                 )
             else:
                 send_telegram_message(

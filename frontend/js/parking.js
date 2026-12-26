@@ -37,7 +37,7 @@ function updateOfficerMap(spots, zones) {
   }
 }
 
-// Kathmandu demo parking finder panel + Free/Full demo toggle
+// Kathmandu parking finder panel + Free/Full toggle
 
 async function loadParkingPanel() {
   const listEl = document.getElementById("parking-list");
@@ -104,7 +104,7 @@ async function updateNearestPreview() {
     const data = await PP.api(`/api/parking/nearest?zone_code=${encodeURIComponent(zoneCode)}`);
     const top5 = data.nearest_free_5 || [];
     if (!top5.length) {
-      out.innerHTML = `<strong style="color:var(--crimson);">All demo lots are FULL right now.</strong>`;
+      out.innerHTML = `<strong style="color:var(--crimson);">All listed lots are full right now.</strong>`;
       return;
     }
     out.innerHTML =

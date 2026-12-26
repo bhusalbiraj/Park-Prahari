@@ -98,9 +98,9 @@ const PPMap = {
   destinationIcon(label = "Destination") {
     return L.divIcon({
       className: "dest-pin-wrap",
-      html: `<div class="pp-dest-pin" title="${PP.escapeHtml(label)}">📍</div>`,
-      iconSize: [34, 34],
-      iconAnchor: [17, 30],
+      html: `<div class="pp-dest-pin" title="${PP.escapeHtml(label)}" style="width:18px;height:18px;border-radius:50%;background:#143a6b;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);"></div>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9],
     });
   },
 
@@ -117,14 +117,14 @@ const PPMap = {
         ? `<br/>${lang === "ne" ? "दूरी" : "Distance"}: <b>${Math.round(spot.distance_m)}m</b>${spot.walk_min ? ` (~${spot.walk_min} ${lang === "ne" ? "मिनेट हिँडाइ" : "min walk"})` : ""}`
         : "";
     return `
-      <div style="min-width:200px;font-family:Poppins,Noto Sans Devanagari,sans-serif;line-height:1.45;">
+      <div style="min-width:200px;font-family:Inter,Noto Sans Devanagari,sans-serif;line-height:1.45;">
         <strong style="color:#143a6b;font-size:0.92rem;">${PP.escapeHtml(spot.name)}</strong><br/>
         <span style="font-size:12px;color:#556;">${PP.escapeHtml(area)} · ${PP.escapeHtml(spotType)}</span>
         <hr style="border:none;border-top:1px solid #eee;margin:6px 0;"/>
         <span style="font-size:12px;">
           ${lang === "ne" ? "अवस्था" : "Status"}: <b style="color:${statusCol};">${statusTxt}</b><br/>
-          ${lang === "ne" ? "खाली ठाउँ" : "Free spots"}: <b>${spot.free_spots} / ${spot.capacity}</b> (${lang === "ne" ? "डेमो" : "demo"})${distLine}<br/>
-          <span style="color:#6f7c8e;">${PP.escapeHtml(spot.fee_note || "Demo rate")}</span>
+          ${lang === "ne" ? "खाली ठाउँ" : "Free spots"}: <b>${spot.free_spots} / ${spot.capacity}</b>${distLine}<br/>
+          <span style="color:#64748b;">${PP.escapeHtml(spot.fee_note || "Standard rate")}</span>
         </span>
         <div style="margin-top:8px;">
           <a href="${dirUrl}" target="_blank" rel="noopener" style="display:inline-block;background:#143a6b;color:#fff;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;">

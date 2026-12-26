@@ -1,4 +1,4 @@
-"""Mock vehicle owner endpoints (including saving Telegram chat_id)."""
+"""Vehicle owner endpoints (including saving Telegram chat_id)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class OwnerTelegramUpdate(BaseModel):
 
 @router.get("")
 def list_owners():
-    """List mock owners. Never real citizen records."""
+    """List registered owners with approved violation counts."""
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -86,19 +86,19 @@ def telegram_status():
     """Check if TELEGRAM_BOT_TOKEN is configured (never returns the token itself)."""
     return {
         "configured": bool(get_bot_token()),
-        "label": "SMS-ready (Telegram demo bot)",
+        "label": "SMS-ready (Telegram bot)",
     }
 
 
 @router.get("/telegram/recent-chats")
 def telegram_recent_chats():
-    """List recent chat IDs that pressed Start on the demo bot."""
+    """List recent chat IDs that pressed Start on the bot."""
     return fetch_recent_bot_chats()
 
 
 @router.patch("/{owner_id}/telegram")
 def update_owner_telegram(owner_id: int, body: OwnerTelegramUpdate):
-    """Save the Telegram chat_id after the owner presses Start on the demo bot."""
+    """Save the Telegram chat_id after the owner presses Start on the bot."""
     conn = get_connection()
     try:
         row = conn.execute("SELECT id FROM owners WHERE id = ?", (owner_id,)).fetchone()

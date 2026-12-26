@@ -3,24 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hotspot Heatmap — Park Prahari</title>
+  <title>Heatmap — Park Prahari</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="vendor/leaflet.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none';" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -47,9 +39,8 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag">Ason · New Road · Thamel · Putalisadak · Baneshwor · Lagankhel</span>
-        <h1 data-i18n="hm_title">Kathmandu Hotspot Heatmap</h1>
-        <p data-i18n="hm_sub">Demo no-parking and footpath hotspots paired with nearby Kathmandu parking places.</p>
+        <h1 data-i18n="hm_title">Hotspot Heatmap</h1>
+        <p data-i18n="hm_sub">No-parking and footpath hotspots paired with nearby parking spots.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-secondary btn-sm" id="heatmap-refresh-btn" data-i18n="refresh_now">Refresh</button>
@@ -59,35 +50,33 @@
 
     <div class="card" style="padding:14px; margin-bottom:20px;">
       <div id="map"></div>
-      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; font-size:0.82rem; color:var(--ink-soft); align-items:center;">
-        <strong>Legend:</strong>
-        <span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#d99116;margin-right:4px;"></span>No-Parking</span>
-        <span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#9e1b32;margin-right:4px;"></span>Footpath Blocked (पैदल मार्ग अवरुद्ध)</span>
-        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#18794e;color:#fff;font-weight:800;font-size:10px;border:1px solid #ecfdf3;margin-right:4px;">P</span>Free Parking (shows open spots)</span>
-        <span><span style="display:inline-block;padding:0 5px;border-radius:4px;background:#b42318;color:#fff;font-weight:800;font-size:10px;border:1px solid #fef3f2;margin-right:4px;">P</span>Full Parking</span>
+      <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:0.82rem; color:var(--ink-soft); align-items:center;">
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#d99116;margin-right:5px;"></span>No-Parking</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#9e1b32;margin-right:5px;"></span>Footpath Blocked</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#18794e;margin-right:5px;"></span>Free Parking</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#b42318;margin-right:5px;"></span>Full Parking</span>
       </div>
     </div>
 
     <section class="card">
       <div class="card-title">
-        <span>Kathmandu Valley Hotspot Ranking</span>
-        <span class="demo-pill">Demo coordinates</span>
+        <span>Hotspot Ranking</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Zone</th>
+              <th>Area</th>
               <th>Location</th>
               <th>Type</th>
               <th>Approved</th>
               <th>Pending</th>
-              <th>Auto-Cancelled</th>
+              <th>Cancelled</th>
               <th>Weight</th>
             </tr>
           </thead>
           <tbody id="hotspot-table-body">
-            <tr><td colspan="7" style="color:var(--ink-muted);">Loading hotspot data...</td></tr>
+            <tr><td colspan="7" style="color:var(--ink-muted);">Loading...</td></tr>
           </tbody>
         </table>
       </div>
@@ -95,7 +84,7 @@
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
   </footer>
 
   <script src="vendor/leaflet.js"></script>

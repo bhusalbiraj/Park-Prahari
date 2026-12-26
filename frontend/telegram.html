@@ -8,18 +8,10 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none';" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -46,9 +38,8 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag">SMS-ready Demo · Real Telegram Bot API</span>
-        <h1 data-i18n="tg_title">Link Telegram for Demo Alerts</h1>
-        <p data-i18n="tg_sub">Scan a QR code or open the bot link on your phone and tap Start. If Telegram is off, the app always falls back to SMS preview cards.</p>
+        <h1 data-i18n="tg_title">Link Telegram</h1>
+        <p data-i18n="tg_sub">Scan a QR code or open the bot link and tap Start to receive alerts.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-secondary btn-sm" id="tg-refresh-btn" data-i18n="refresh_now">Refresh</button>
@@ -61,16 +52,14 @@
         <span>Bot Status</span>
         <span id="tg-page-badge" class="badge badge-warning">Checking...</span>
       </div>
-      <p id="tg-page-message" style="margin:0 0 10px; color:var(--ink-soft); font-size:0.92rem;">Checking Telegram bot token...</p>
-      <div id="tg-setup-hint" style="display:none; background:var(--gold-soft); border:1px solid #f0cf7b; border-radius:var(--radius-sm); padding:12px 14px; font-size:0.84rem; color:#5e3e00;">
-        <strong>Quick setup (takes 2 minutes):</strong>
+      <p id="tg-page-message" style="margin:0 0 10px; color:var(--ink-soft); font-size:0.9rem;">Checking Telegram bot token...</p>
+      <div id="tg-setup-hint" style="display:none; background:var(--gold-soft); border:1px solid #e6cfa0; border-radius:var(--radius-sm); padding:12px 14px; font-size:0.84rem; color:#5e3e00;">
+        <strong>Setup:</strong>
         <ol style="margin:6px 0 0; padding-left:18px;">
-          <li>Open Telegram, search <b>@BotFather</b>, send <code>/newbot</code>, choose a name and username ending in <code>bot</code>.</li>
-          <li>Copy the token BotFather gives you.</li>
-          <li>Copy <code>.env.example</code> to <code>.env</code> and set <code>TELEGRAM_BOT_TOKEN=your_token</code>.</li>
+          <li>Search <b>@BotFather</b> on Telegram and send <code>/newbot</code>.</li>
+          <li>Copy the token into <code>.env</code> as <code>TELEGRAM_BOT_TOKEN=...</code>.</li>
           <li>Restart the server and refresh this page.</li>
         </ol>
-        <p style="margin:8px 0 0;">Don't worry — even without a token, clicking <b>Send test message</b> below shows the bilingual <b>SMS preview</b> fallback card.</p>
       </div>
     </section>
 
@@ -78,17 +67,16 @@
 
     <section class="card">
       <div class="card-title">
-        <span>Demo Vehicle Owners — Scan QR or Press Start</span>
-        <span class="demo-pill">All owners are mock</span>
+        <span>Vehicle Owners</span>
       </div>
       <div id="tg-owners-grid" class="tg-owners-grid">
-        <div class="empty-state">Loading demo owners...</div>
+        <div class="empty-state">Loading owners...</div>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
   </footer>
 
   <script src="vendor/qrcode.min.js"></script>

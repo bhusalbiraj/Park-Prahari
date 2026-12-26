@@ -3,23 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Weekly Municipality Report — Park Prahari</title>
+  <title>Weekly Report — Park Prahari</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none';" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -46,9 +38,8 @@
   <main class="container">
     <div class="page-head">
       <div>
-        <span class="eyebrow-tag" data-i18n="fine_note">Placeholder fine rate (demo only, not official)</span>
-        <h1 data-i18n="rep_title">Weekly Municipality Report</h1>
-        <p id="report-meta" data-i18n="rep_sub">7-day planning summary (demo mock data, AD &amp; BS dates)</p>
+        <h1 data-i18n="rep_title">Weekly Report</h1>
+        <p id="report-meta" data-i18n="rep_sub">7-day parking summary with AD and BS dates.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <a class="btn btn-secondary btn-sm" href="heatmap.html" data-i18n="nav_heatmap">Heatmap</a>
@@ -57,21 +48,21 @@
     </div>
 
     <section class="stats-grid">
-      <div class="stat-card"><div class="stat-label">Total Detections</div><div class="stat-value" id="r-total">—</div></div>
-      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="r-approved">—</div></div>
+      <div class="stat-card"><div class="stat-label">Total</div><div class="stat-value" id="r-total">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_approved">Approved</div><div class="stat-value" id="r-approved">—</div></div>
       <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="r-cancelled">—</div></div>
-      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="r-pending">—</div></div>
-      <div class="stat-card crimson-top"><div class="stat-label">Rejected</div><div class="stat-value" id="r-rejected">—</div></div>
+      <div class="stat-card"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="r-pending">—</div></div>
+      <div class="stat-card"><div class="stat-label">Rejected</div><div class="stat-value" id="r-rejected">—</div></div>
     </section>
 
     <div class="dashboard-layout">
       <section class="card">
-        <div class="card-title"><span>Hotspots by Zone (Last 7 Days)</span></div>
+        <div class="card-title"><span>By Area (Last 7 Days)</span></div>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Zone</th>
+                <th>Area</th>
                 <th>Type</th>
                 <th>Approved</th>
                 <th>Total</th>
@@ -79,33 +70,33 @@
               </tr>
             </thead>
             <tbody id="report-zones-body">
-              <tr><td colspan="5" style="color:var(--ink-muted);">Loading report...</td></tr>
+              <tr><td colspan="5" style="color:var(--ink-muted);">Loading...</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <aside style="display:flex; flex-direction:column; gap:18px;">
+      <aside style="display:flex; flex-direction:column; gap:16px;">
         <div class="card">
-          <div class="card-title"><span>By Zone Type</span></div>
+          <div class="card-title"><span>By Type</span></div>
           <div id="report-types-list" style="display:flex; flex-direction:column; gap:10px;"></div>
         </div>
 
         <div class="card">
-          <div class="card-title"><span>Repeat Offenders (Demo)</span></div>
+          <div class="card-title"><span>Repeat Offenders</span></div>
           <div id="report-repeats-list" style="font-size:0.86rem; color:var(--ink-soft);"></div>
         </div>
 
-        <div class="card" style="background:var(--crimson-soft); border-color:#ecc0c8;">
-          <div class="card-title"><span>Planning Takeaways</span></div>
-          <ul id="report-recommendations" style="margin:0; padding-left:18px; font-size:0.87rem; color:var(--ink-soft); display:flex; flex-direction:column; gap:6px;"></ul>
+        <div class="card">
+          <div class="card-title"><span>Takeaways</span></div>
+          <ul id="report-recommendations" style="margin:0; padding-left:18px; font-size:0.86rem; color:var(--ink-soft); display:flex; flex-direction:column; gap:6px;"></ul>
         </div>
       </aside>
     </div>
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
   </footer>
 
   <script src="js/i18n.js"></script>

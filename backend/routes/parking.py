@@ -1,4 +1,4 @@
-"""Parking spot endpoints (list spots and flip free/full for demo)."""
+"""Parking spot endpoints (list spots and update free/full status)."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def list_parking_spots(
 
 @router.get("/areas")
 def list_parking_areas():
-    """Return distinct Kathmandu areas represented in demo parking spots."""
+    """Return distinct Kathmandu areas in the parking spots table."""
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -132,7 +132,7 @@ def update_parking_spot(spot_id: int, body: SpotStatusUpdate):
 
 @router.post("/{spot_id}/toggle")
 def toggle_parking_spot(spot_id: int):
-    """Demo helper: flip a parking spot between free and full."""
+    """Flip a parking spot between free and full."""
     conn = get_connection()
     try:
         row = conn.execute("SELECT * FROM parking_spots WHERE id = ?", (spot_id,)).fetchone()

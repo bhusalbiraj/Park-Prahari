@@ -50,7 +50,7 @@ function renderParkingCards(spots) {
           </div>
           <div class="pk-card-meta">
             <span><strong>${s.free_spots}</strong> / ${s.capacity} ${lang === "ne" ? "खाली ठाउँ" : "free spots"}</span>
-            <span>${PP.escapeHtml(s.fee_note || "Demo rate")}</span>
+            <span>${PP.escapeHtml(s.fee_note || "Standard rate")}</span>
           </div>
           <div class="pk-card-actions">
             <button type="button" class="btn btn-secondary btn-sm" onclick="focusParkingSpot(${s.lat}, ${s.lng})">

@@ -1,4 +1,4 @@
-// Officer Dashboard logic with Nepal plates, vehicle icons, AD/BS dates, NPR placeholder fine & 5s sync
+// Officer dashboard logic
 
 let currentStatus = "pending";
 let refreshTimer = null;
@@ -47,14 +47,13 @@ function renderViolationCard(v) {
   const repeatBadge =
     repeats > 0
       ? `<span class="badge badge-repeat">${lang === "ne" ? `दोहोरिएको · ${repeats} पटक` : `Repeat · ${repeats} prior`}</span>`
-      : `<span class="badge badge-rejected">${lang === "ne" ? "पहिलो पटक (डेमो)" : "First-time (demo)"}</span>`;
+      : `<span class="badge badge-rejected">${lang === "ne" ? "पहिलो पटक" : "First-time"}</span>`;
 
   const photoHtml = v.photo_path
     ? `<img class="violation-photo" src="${PP.escapeHtml(v.photo_path)}" alt="Photo proof for ${PP.escapeHtml(v.plate)}" />`
     : `<div class="violation-photo">
-         <span style="font-size:1.5rem;">${PP.vehicleIcon(v.vehicle_type)}</span>
-         <strong>Demo record</strong>
-         <span>${PP.escapeHtml(v.zone_code)} · no clip frame</span>
+         <strong>${PP.vehicleIcon(v.vehicle_type)}</strong>
+         <span>${PP.escapeHtml(v.zone_code)} · no photo</span>
        </div>`;
 
   const spotInfo = v.spot_name
@@ -95,11 +94,11 @@ function renderViolationCard(v) {
         <div class="violation-details">
           <strong>Time:</strong> ${PP.formatTime(v.created_at)} AD${bsLine} ·
           <strong>Grace:</strong> ${v.warn_seconds}s ·
-          <strong>Owner (demo):</strong> ${PP.escapeHtml(v.owner_name || "Unregistered")}
+          <strong>Owner:</strong> ${PP.escapeHtml(v.owner_name || "Unregistered")}
         </div>
         <div class="violation-details">
           <strong>Nearest free parking:</strong> ${spotInfo} ·
-          <strong>Channel:</strong> SMS-ready (${PP.escapeHtml(v.telegram_status)})
+          <strong>Channel:</strong> ${PP.escapeHtml(v.telegram_status)}
         </div>
         <details style="margin-top:6px;">
           <summary style="cursor:pointer; font-size:0.8rem; font-weight:700; color:var(--himal);">

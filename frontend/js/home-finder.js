@@ -113,8 +113,8 @@ async function pickDestination(name, lat, lng) {
       statusEl.className = "dest-status-note is-ok";
       statusEl.textContent =
         lang === "ne"
-          ? `${name} नजिकका ${spots.length} खाली पार्किङ (नक्सामा रेखा सहित):`
-          : `Showing ${spots.length} nearest parking spots to ${name} (demo data):`;
+          ? `${name} नजिकका ${spots.length} पार्किङ स्थान:`
+          : `${spots.length} nearest parking spots to ${name}:`;
     }
 
     resultsEl.innerHTML = spots

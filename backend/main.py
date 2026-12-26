@@ -24,7 +24,7 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Ensure schema exists and seed mock data on first boot
+    # Ensure tables exist and seed initial rows on first boot
     db_path = init_db()
     conn = get_connection(db_path)
     try:
@@ -43,16 +43,16 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Park Prahari API (Mock Prototype)",
+    title="Park Prahari API",
     description=(
-        "Hackathon prototype API for illegal parking detection, warn-first alerts, "
-        "legal parking guidance, officer review, and hotspot planning. ALL DATA IS MOCK."
+        "API for parking detection, warn-first alerts, "
+        "legal parking guidance, officer review, and hotspot planning."
     ),
     version="0.1.0",
     lifespan=lifespan,
 )
 
-# Simple local CORS setup so demos work even if opened from another local port
+# Allow local frontend access across ports
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

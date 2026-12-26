@@ -15,7 +15,7 @@ NPT = timezone(timedelta(hours=5, minutes=45))
 
 @router.get("/config")
 def get_public_config():
-    """Public UI config: placeholder fine rate, AD/BS date, demo label."""
+    """Public UI config: fine rate and AD/BS date."""
     now = datetime.now(NPT)
     return {
         "default_fine_npr": get_default_fine_npr(),
@@ -145,7 +145,7 @@ def get_weekly_report():
             for r in conn.execute(
                 """
                 SELECT v.plate,
-                       COALESCE(o.full_name, 'Unregistered (Mock)') AS owner_name,
+                       COALESCE(o.full_name, 'Unregistered') AS owner_name,
                        COUNT(*) AS approved_count
                 FROM violations v
                 LEFT JOIN owners o ON o.id = v.owner_id

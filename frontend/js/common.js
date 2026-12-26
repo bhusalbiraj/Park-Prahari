@@ -9,12 +9,12 @@ const PP = {
 
   vehicleIcon(type) {
     const raw = String(type || "").toLowerCase();
-    if (raw.includes("scooter")) return "🛵";
-    if (raw.includes("bike") || raw.includes("motor")) return "🏍️";
-    if (raw.includes("bicycle")) return "🚲";
-    if (raw.includes("bus")) return "🚌";
-    if (raw.includes("truck")) return "🚚";
-    return "🚗";
+    if (raw.includes("scooter")) return "Scooter";
+    if (raw.includes("bike") || raw.includes("motor")) return "Bike";
+    if (raw.includes("bicycle")) return "Bicycle";
+    if (raw.includes("bus")) return "Bus";
+    if (raw.includes("truck")) return "Truck";
+    return "Car";
   },
 
   statusLabel(status) {
@@ -57,7 +57,7 @@ const PP = {
   formatFine(npr) {
     const val = npr != null ? npr : 500;
     const lang = window.PP_I18N_UTIL ? window.PP_I18N_UTIL.getLang() : "en";
-    return lang === "ne" ? `रु. ${val} (डेमो)` : `NPR ${val} (demo)`;
+    return lang === "ne" ? `रु. ${val}` : `NPR ${val}`;
   },
 
   toast(message) {

@@ -6,7 +6,7 @@ async function loadWeeklyReport() {
     const cfg = await PP.api("/api/config").catch(() => null);
     const bsStr = cfg ? ` · ${cfg.date_bs.bs_en} BS` : "";
     document.getElementById("report-meta").textContent =
-      `Window: last ${r.window_days} days · Generated ${PP.formatTime(r.generated_at)} AD${bsStr} · Placeholder fine: NPR ${cfg ? cfg.default_fine_npr : 500} (demo)`;
+      `Last ${r.window_days} days · Updated ${PP.formatTime(r.generated_at)} AD${bsStr}`;
 
     document.getElementById("r-total").textContent = r.totals.total;
     document.getElementById("r-approved").textContent = r.totals.approved;
@@ -49,7 +49,7 @@ async function loadWeeklyReport() {
 
     const repeatsEl = document.getElementById("report-repeats-list");
     if (!r.repeat_offenders.length) {
-      repeatsEl.textContent = "No repeat offenders (2+ approved violations) in mock data.";
+      repeatsEl.textContent = "No repeat offenders (2+ approved violations) yet.";
     } else {
       repeatsEl.innerHTML = r.repeat_offenders
         .map(

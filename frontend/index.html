@@ -3,24 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Park Prahari — Warn first, fine only when it's fair</title>
+  <title>Park Prahari</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="vendor/leaflet.css" />
 </head>
 <body>
-  <div class="demo-ribbon">
-    <span class="dot"></span>
-    <span data-i18n="demo_badge">Demo prototype · mock data</span>
-    <span class="ribbon-sep">•</span>
-    <span id="header-date-bs">AD / BS date loading...</span>
-  </div>
-  <div class="dhaka-strip" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="nav-wrap">
       <a class="brand" href="index.html">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="brand-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="brand-logo" onerror="this.style.display='none';" />
         <span class="brand-text">
           <strong>Park Prahari</strong>
           <small>पार्क प्रहरी</small>
@@ -45,33 +37,23 @@
   </header>
 
   <main class="container">
-    <section style="padding:28px 0 22px;">
+    <section style="padding:20px 0 24px;">
       <div style="display:flex; align-items:center; gap:14px; margin-bottom:10px;">
-        <img src="assets/logo.png" alt="Park Prahari logo" class="hero-logo" />
+        <img src="assets/logo.png" alt="Park Prahari" class="hero-logo" onerror="this.style.display='none';" />
         <div>
-          <h1 style="margin:0;">Park Prahari</h1>
-          <div class="hero-tagline" data-i18n="brand_tagline" style="margin:0;">Warn first, fine only when it's fair.</div>
+          <h1 style="margin:0; font-size:2rem; color:var(--himal);">Park Prahari</h1>
+          <p data-i18n="brand_tagline" style="margin:2px 0 0; color:var(--ink-soft);">Warn first, fine only when it's fair.</p>
         </div>
-      </div>
-      <p class="hero-lead" data-i18n="hero_lead" style="max-width:560px; margin:0 0 16px;">
-        Find legal parking in Kathmandu and handle parking warnings fairly, in Nepali and English.
-      </p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="check-video.html" data-i18n="cta_check_video">Check a Video</a>
-        <a class="btn btn-secondary" href="officer.html" data-i18n="cta_officer">Officer Dashboard</a>
       </div>
     </section>
 
-
-    <!-- Big friendly destination parking finder -->
     <section class="card dest-finder-card" id="find-parking" style="margin-bottom:24px;">
       <div class="dest-header">
         <div>
-          <span class="eyebrow-tag">Smart Kathmandu Parking · No API key needed</span>
-          <h2 data-i18n="dest_heading">Where do you want to go? We'll sort out your parking.</h2>
-          <p data-i18n="dest_sub">Search a Kathmandu place, use your location, or tap anywhere on the map.</p>
+          <h2 data-i18n="dest_heading" style="margin:0;">Where do you want to go?</h2>
+          <p data-i18n="dest_sub" style="margin:4px 0 0; color:var(--ink-soft); font-size:0.9rem;">Search a place in Kathmandu, use your location, or click on the map.</p>
         </div>
-        <a class="btn btn-secondary btn-sm" href="parking.html">View all 35 spots →</a>
+        <a class="btn btn-secondary btn-sm" href="parking.html">All parking</a>
       </div>
 
       <div class="dest-search-row">
@@ -80,7 +62,7 @@
             type="text"
             id="dest-search-input"
             autocomplete="off"
-            placeholder="e.g. Thamel, Ason, Civil Mall, Bir Hospital, Airport..."
+            placeholder="e.g. Thamel, Ason, Civil Mall, Bir Hospital..."
           />
           <div id="dest-suggestions" class="dest-suggestions" style="display:none;"></div>
         </div>
@@ -88,96 +70,34 @@
         <button type="button" class="btn btn-secondary" id="dest-gps-btn" data-i18n="dest_use_loc">Use my location</button>
       </div>
 
-      <div class="dest-quick-chips">
-        <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:600;">Popular:</span>
-        <button type="button" class="dest-chip" data-quick-place="Thamel">Thamel</button>
-        <button type="button" class="dest-chip" data-quick-place="Ason">Ason</button>
-        <button type="button" class="dest-chip" data-quick-place="New Road">New Road</button>
-        <button type="button" class="dest-chip" data-quick-place="Civil Mall">Civil Mall</button>
-        <button type="button" class="dest-chip" data-quick-place="Bir Hospital">Bir Hospital</button>
-        <button type="button" class="dest-chip" data-quick-place="Labim Mall">Labim Mall</button>
-        <button type="button" class="dest-chip" data-quick-place="Boudhanath Stupa">Boudha</button>
-        <button type="button" class="dest-chip" data-quick-place="Tribhuvan International Airport">Airport</button>
-      </div>
-
       <div id="dest-status-msg" class="dest-status-note" style="display:none;"></div>
 
       <div class="dest-layout">
         <div id="dest-results" class="dest-results-list"></div>
         <div>
-          <div id="dest-map" class="pp-map" style="height:370px;"></div>
-          <p style="margin:6px 0 0; font-size:0.75rem; color:var(--ink-muted);">
-            Tip: Click anywhere on the map to check parking there. All spots &amp; coordinates are demo data.
-          </p>
+          <div id="dest-map" class="pp-map" style="height:360px;"></div>
         </div>
       </div>
-    </section>
-
-    <section class="stats-grid" aria-label="Live prototype summary">
-      <div class="stat-card gold-top"><div class="stat-label" data-i18n="stat_pending">Pending Review</div><div class="stat-value" id="h-pending">—</div></div>
-      <div class="stat-card crimson-top"><div class="stat-label" data-i18n="stat_footpath">Footpath Blocked</div><div class="stat-value" id="h-footpath">—</div></div>
-      <div class="stat-card"><div class="stat-label" data-i18n="stat_cancelled">Auto-Cancelled</div><div class="stat-value" id="h-cancelled">—</div></div>
-      <div class="stat-card emerald-top"><div class="stat-label" data-i18n="stat_free_lots">Free Parking Spots</div><div class="stat-value" id="h-free">—</div></div>
     </section>
 
     <section class="goals-grid">
       <article class="goal-card">
-        <div class="goal-num">Goal 01</div>
         <h3 data-i18n="goal_1_title">Enforce Fairly</h3>
-        <p data-i18n="goal_1_body">Drivers get a grace countdown first. If they move in time, the alert auto-cancels. A real officer always reviews before any action.</p>
+        <p data-i18n="goal_1_body">Warn drivers first with a short grace timer. An officer always reviews before any fine.</p>
       </article>
       <article class="goal-card">
-        <div class="goal-num">Goal 02</div>
         <h3 data-i18n="goal_2_title">Guide Smartly</h3>
-        <p data-i18n="goal_2_body">Every warning points to the nearest free parking spot in Kathmandu with walking distance — never sending drivers to a full lot.</p>
+        <p data-i18n="goal_2_body">Show nearby free parking spots with distance instead of just penalizing drivers.</p>
       </article>
       <article class="goal-card">
-        <div class="goal-num">Goal 03</div>
         <h3 data-i18n="goal_3_title">Plan with Data</h3>
-        <p data-i18n="goal_3_body">Confirmed reports build a Kathmandu hotspot heatmap and weekly summary so municipalities know where to add bollards or parking.</p>
+        <p data-i18n="goal_3_body">Turn approved reports into a hotspot map and weekly summary for city planning.</p>
       </article>
-    </section>
-
-    <section class="card" style="margin-bottom:22px;">
-      <div class="card-title">
-        <span>Two Zone Modes Built for Kathmandu</span>
-        <span class="demo-pill" data-i18n="fine_note">Placeholder fine rate (demo only, not official)</span>
-      </div>
-      <div class="goals-grid" style="margin-bottom:0;">
-        <div style="background:var(--gold-soft); border:1px solid #f2d594; border-radius:var(--radius-sm); padding:15px;">
-          <span class="badge badge-no_parking">No-Parking · नो-पार्किङ</span>
-          <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
-            Busy curbs in New Road, Thamel, and New Baneshwor with a warn-first timer and nearest open parking suggestion.
-          </p>
-        </div>
-        <div style="background:var(--crimson-soft); border:1px solid #ecc0c8; border-radius:var(--radius-sm); padding:15px;">
-          <span class="badge badge-footpath">Footpath Blocked · पैदल मार्ग अवरुद्ध</span>
-          <p style="margin:8px 0 0; font-size:0.88rem; color:var(--ink-soft);">
-            Protects pedestrians from parked bikes, scooters, and cars across Ason, Putalisadak, and Lagankhel.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-title"><span>How Park Prahari Works (7 Steps)</span></div>
-      <div class="flow-strip">
-        <div class="flow-step"><strong>1. Video</strong>Upload a clip or use a sample street video.</div>
-        <div class="flow-step"><strong>2. Detect</strong>YOLOv8 spots bikes, scooters, cars &amp; buses.</div>
-        <div class="flow-step"><strong>3. Zone</strong>Checks time inside no-parking or footpath zone.</div>
-        <div class="flow-step"><strong>4. Plate</strong>EasyOCR reads Devanagari/Latin plates + manual fallback.</div>
-        <div class="flow-step"><strong>5. Owner</strong>Normalized lookup in mock SQLite registry.</div>
-        <div class="flow-step"><strong>6. Warn</strong>Telegram alert or Nepali/English SMS preview.</div>
-        <div class="flow-step"><strong>7. Park &amp; Review</strong>Nearest free lot + officer Approve/Reject.</div>
-      </div>
-      <p style="margin:14px 0 0; font-size:0.81rem; color:var(--ink-muted);">
-        All records, plates, phone numbers, parking spots, and NPR fine rates are mock demo data. Real vehicle owner lookup in Nepal would require official DoTM permission.
-      </p>
     </section>
   </main>
 
   <footer class="site-footer">
-    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair · Demo prototype (all data is mock)</span>
+    <span data-i18n="footer_text">Park Prahari · Warn first, fine only when it's fair.</span>
   </footer>
 
   <script src="vendor/leaflet.js"></script>
@@ -186,16 +106,5 @@
   <script src="js/map-utils.js"></script>
   <script src="js/kathmandu-places.js"></script>
   <script src="js/home-finder.js"></script>
-  <script>
-    (async () => {
-      try {
-        const s = await PP.api("/api/stats");
-        document.getElementById("h-pending").textContent = s.pending;
-        document.getElementById("h-footpath").textContent = s.footpath_pending ?? 0;
-        document.getElementById("h-cancelled").textContent = s.cancelled;
-        document.getElementById("h-free").textContent = `${s.free_parking_spots}/${s.total_parking_spots}`;
-      } catch {}
-    })();
-  </script>
 </body>
 </html>

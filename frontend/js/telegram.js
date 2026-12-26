@@ -34,7 +34,7 @@ async function loadTelegramPage() {
 
     const owners = data.owners || [];
     if (!owners.length) {
-      grid.innerHTML = `<div class="empty-state">No demo owners found. Run <code>python data/seed.py --reset</code>.</div>`;
+      grid.innerHTML = `<div class="empty-state">No owners found. Run <code>python data/seed.py --reset</code>.</div>`;
       return;
     }
 
@@ -46,7 +46,7 @@ async function loadTelegramPage() {
           <article class="tg-owner-card ${linked ? "is-linked" : ""}">
             <div class="tg-owner-top">
               <div>
-                <strong>${PP.vehicleIcon(o.vehicle_type)} ${PP.escapeHtml(o.full_name)}</strong>
+                <strong>${PP.escapeHtml(o.full_name)}</strong>
                 <div class="tg-plate-row">
                   <span class="plate-chip">${PP.escapeHtml(o.plate_en || o.plate)}</span>
                   ${o.plate_ne ? `<span class="plate-chip ne">${PP.escapeHtml(o.plate_ne)}</span>` : ""}
