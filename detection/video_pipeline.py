@@ -222,9 +222,10 @@ def analyze_video_pipeline(
     zone_hit_counts: dict[str, int] = {z.code: 0 for z in zones}
     best_zone_hit: tuple[float, float, VehicleDetection, np.ndarray, Zone] | None = None
     best_plate_result: dict[str, PlateReadResult] = {}
-    # Collect candidate frames per tracked vehicle so OCR runs only on the top 5 best frames
     track_samples: dict[str, list[tuple[float, int, float, VehicleDetection, np.ndarray]]] = {}
-    # Pre-localised plate candidates per track: list of (plate_quality_score, frame_idx, t_sec, det, frame, plate_loc)
+    track_frame_count: dict[str, int] = {}
+    track_area_sum: dict[str, float] = {}
+    track_zone_map: dict[str, Zone] = {}
     track_plate_cands: dict[str, list[tuple[float, int, float, VehicleDetection, np.ndarray, PlateLocation]]] = {}
     max_candidates_per_track = max(10, max_plate_reads_per_track * 3)
 
@@ -253,6 +254,9 @@ def analyze_video_pipeline(
 
                 for d in dets:
                     vehicle_type_counts[d.display_name] = vehicle_type_counts.get(d.display_name, 0) + 1
+                    bx1, by1, bx2, by2 = d.bbox
+                    track_frame_count[d.track_id] = track_frame_count.get(d.track_id, 0) + 1
+                    track_area_sum[d.track_id] = track_area_sum.get(d.track_id, 0.0) + max(0, bx2 - bx1) * max(0, by2 - by1)
                     sharp = _vehicle_sharpness_score(frame, d.bbox)
                     lst = track_samples.setdefault(d.track_id, [])
                     if len(lst) < max_candidates_per_track or sharp > lst[-1][0]:
@@ -269,6 +273,7 @@ def analyze_video_pipeline(
 
                     if matched_zone is not None:
                         zone_hit_counts[matched_zone.code] = zone_hit_counts.get(matched_zone.code, 0) + 1
+                        track_zone_map.setdefault(d.track_id, matched_zone)
                         key = (d.track_id, matched_zone.code)
                         if key not in first_seen_in_zone:
                             first_seen_in_zone[key] = t_sec
@@ -330,7 +335,36 @@ def analyze_video_pipeline(
     offender_zone: Zone = primary_zone
     zone_note = ""
 
-    if best_zone_hit is not None:
+    def _pick_target_track(candidates: list[str]) -> str:
+        def _rank(tid: str) -> tuple[float, int]:
+            cnt = track_frame_count.get(tid, 1)
+            avg_area = track_area_sum.get(tid, 0.0) / max(1, cnt)
+            return (avg_area, cnt)
+        return max(candidates, key=_rank)
+
+    if track_samples:
+        in_zone_tids = [tid for tid in track_samples if tid in track_zone_map]
+        pool = in_zone_tids if in_zone_tids else list(track_samples.keys())
+        target_tid = _pick_target_track(pool)
+        _best_sharp, _best_fidx, offender_time, offender_det, offender_frame = track_samples[target_tid][0]
+        if target_tid in track_zone_map:
+            offender_zone = track_zone_map[target_tid]
+            zkey = (target_tid, offender_zone.code)
+            offender_dwell = round(last_seen_in_zone[zkey] - first_seen_in_zone[zkey], 1) if zkey in first_seen_in_zone else 0.0
+            offender_found = True
+            if offender_dwell >= min_seconds or min_seconds <= 0:
+                zone_note = f"{offender_det.display_name} stayed inside {offender_zone.name or offender_zone.code} for ~{offender_dwell}s"
+            else:
+                zone_note = (
+                    f"{offender_det.display_name} seen inside {offender_zone.name or offender_zone.code} for ~{offender_dwell}s "
+                    f"(below {min_seconds}s target — please review manually)"
+                )
+        else:
+            zone_note = (
+                "No vehicle bottom-centre stayed inside any zone. "
+                "Showing largest detected vehicle — adjust the zone or draw the plate box manually."
+            )
+    elif best_zone_hit is not None:
         offender_dwell, offender_time, offender_det, offender_frame, offender_zone = best_zone_hit
         offender_found = True
         if offender_dwell >= min_seconds or min_seconds <= 0:
@@ -397,16 +431,10 @@ def analyze_video_pipeline(
         evidence_name = f"{job_id}_evidence_{uuid.uuid4().hex[:6]}.jpg"
         cv2.imwrite(str(out_dir / evidence_name), ev, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
 
-        # Run plate localization + OCR across ALL tracked vehicles in the video
-        all_track_ids = list(track_samples.keys())
-        if offender_det.track_id not in track_samples:
-            all_track_ids.insert(0, offender_det.track_id)
-
+        # Run plate localization + OCR for the single target vehicle only
+        tid = offender_det.track_id
         vehicles_results: list[dict] = []
-        for tid in all_track_ids:
-            if _cancelled():
-                was_cancelled = True
-                break
+        if not _cancelled():
             use_lock = (
                 locked_rel_box
                 if (locked_rel_box is not None and (locked_track_id is None or str(tid) == str(locked_track_id)))
@@ -428,11 +456,12 @@ def analyze_video_pipeline(
             top_locs = scored_locs[: max(1, max_plate_reads_per_track)]
             track_plate_cands[tid] = top_locs
 
+            plate_hits: dict[str, int] = {}
             for o_idx, (q_score, fidx, _tsec, _sd, _sf, loc) in enumerate(top_locs, start=1):
                 if _cancelled():
                     was_cancelled = True
                     break
-                _emit("ocr", o_idx, len(top_locs), f"Reading plate for vehicle {tid} ({o_idx}/{len(top_locs)})")
+                _emit("ocr", o_idx, len(top_locs), "Reading plate")
                 try:
                     res = read_plate_from_location(
                         loc,
@@ -451,9 +480,13 @@ def analyze_video_pipeline(
                         variant=res.best_variant,
                         frame_quality=q_score,
                     )
+                    if res.confidence >= 0.70:
+                        plate_hits[res.normalized_plate] = plate_hits.get(res.normalized_plate, 0) + 1
                 prev = best_plate_result.get(tid)
                 if prev is None or (res.confidence, q_score) > (prev.confidence, prev.locator_confidence):
                     best_plate_result[tid] = res
+                if res.normalized_plate and plate_hits.get(res.normalized_plate, 0) >= 2:
+                    break
 
             t_res = best_plate_result.get(tid)
             t_voted = voter.best_plate(tid)
@@ -493,6 +526,8 @@ def analyze_video_pipeline(
                 "ocr_method": v_method,
                 "plate_crop_file": t_crop_name,
             })
+        else:
+            was_cancelled = True
 
         top_locs = track_plate_cands.get(offender_det.track_id, [])
         plate_res = best_plate_result.get(offender_det.track_id)
