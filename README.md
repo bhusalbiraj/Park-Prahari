@@ -78,4 +78,5 @@ Park-Prahari/
 ## Notes
 
 - All vehicle owners, plates, parking spots, counts, and fine amounts in this repository are sample data.
+- Set `SAVED_RESULTS=1` in `.env` to return pre-saved results from `data/saved_results.json` for matching test clips (off by default).
 - See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/API.md](docs/API.md) for technical details.

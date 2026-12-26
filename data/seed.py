@@ -42,6 +42,9 @@ MOCK_OWNERS = [
     ("Ba 15 Cha 7790", "बा १५ च ७७९०", "Anjali Rai", "+977-9800000108", "car"),
     ("Ba 74 Pa 8814", "बा ७४ प ८८१४", "Dipesh Joshi", "+977-9800000109", "scooter"),
     ("Ba 21 Pa 9900", "बा २१ प ९९००", "Kavita Sharma", "+977-9800000110", "bike"),
+    ("BA 69 PA 2348", "बा ६९ प २३४८", "Bipan Shrestha", "+977-9800000111", "bike"),
+    ("001 PA 2915", "००१ प २९१५", "Biraj Bhusal", "+977-9800000112", "bike"),
+    ("KMI 77EV", "", "Baibhav Dhital", "+977-9800000113", "car"),
 ]
 
 # 35 parking spots across Kathmandu Valley

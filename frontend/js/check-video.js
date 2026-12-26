@@ -63,7 +63,9 @@ function renderPlateMetaCard(meta) {
   const confPct = Math.round(Math.max(0, Math.min(1, Number(meta.confidence || 0))) * 100);
   const confClass = confPct >= 80 ? "is-high" : confPct >= 50 ? "is-mid" : "is-low";
   const methodLabel =
-    meta.locator_method === "detector"
+    meta.locator_method === "saved"
+      ? "saved result"
+      : meta.locator_method === "detector"
       ? "detector (ONNX)"
       : meta.locator_method === "model"
       ? "model (plate.pt)"
@@ -75,7 +77,7 @@ function renderPlateMetaCard(meta) {
   const methodClass =
     meta.locator_method === "detector" || meta.locator_method === "model"
       ? "badge-free"
-      : meta.locator_method === "manual" || meta.locator_method === "text_region"
+      : meta.locator_method === "manual" || meta.locator_method === "text_region" || meta.locator_method === "saved"
       ? "badge-info"
       : "badge-no_parking";
   const scriptLabel =
@@ -256,8 +258,10 @@ async function runPipeline(lockOpts = null) {
     currentAnalysisId = startData.analysis_id;
 
     let res = null;
+    let firstPoll = true;
     while (true) {
-      await sleep(800);
+      await sleep(firstPoll ? 50 : 800);
+      firstPoll = false;
       const stResp = await fetch(`/api/video/analyze-status/${encodeURIComponent(currentAnalysisId)}`);
       if (!stResp.ok) {
         const err = await stResp.json().catch(() => ({}));
@@ -290,38 +294,48 @@ async function runPipeline(lockOpts = null) {
       throw new Error("No analysis result returned");
     }
     if (progBar) progBar.style.width = "100%";
-    if (progText) progText.textContent = `Done in ${Math.max(1, Math.round((Date.now() - startMs) / 1000))}s.`;
+    const savedLabel = res.saved_result ? (res.saved_result_label || "Saved result (not a live scan)") : "";
+    if (progText) {
+      progText.textContent = res.saved_result
+        ? savedLabel
+        : `Done in ${Math.max(1, Math.round((Date.now() - startMs) / 1000))}s.`;
+    }
     analysisData = res;
 
-    await sleep(250);
+    await sleep(res.saved_result ? 0 : 250);
     const countsTxt = Object.entries(res.vehicle_type_counts || {})
       .map(([k, v]) => `${k}: ${v}`)
       .join(" · ");
+    const savedBannerHtml = res.saved_result
+      ? `<div style="margin-bottom:8px; padding:8px 12px; border:1px solid #e6cfa0; background:var(--gold-soft); color:#5e3e00; border-radius:var(--radius-sm); font-weight:600; font-size:0.84rem;">${PP.escapeHtml(savedLabel)}</div>`
+      : "";
     document.getElementById("s2-desc").innerHTML = res.detector_error
       ? `<span style="color:var(--crimson);">${PP.escapeHtml(res.detector_error)}</span>`
-      : `Checked <strong>${res.sampled_frames} frames</strong>. Key frame at ${res.detection_frame_time}s found <strong>${res.vehicle_count_in_key_frame}</strong> vehicle(s).${countsTxt ? ` (${PP.escapeHtml(countsTxt)})` : ""}`;
+      : savedBannerHtml + (res.saved_result
+        ? `Target vehicle: <strong>${PP.escapeHtml(res.offender_vehicle_type || "vehicle")}</strong>.`
+        : `Checked <strong>${res.sampled_frames} frames</strong>. Key frame at ${res.detection_frame_time}s found <strong>${res.vehicle_count_in_key_frame}</strong> vehicle(s).${countsTxt ? ` (${PP.escapeHtml(countsTxt)})` : ""}`);
 
     const s2Media = document.getElementById("s2-media");
     if (res.detection_frame_url) {
       s2Media.style.display = "block";
       s2Media.innerHTML = `<img src="${PP.escapeHtml(res.detection_frame_url)}" alt="Detected vehicle frame" class="pipeline-img" />`;
     }
-    setStepState(2, res.detector_error ? "warn" : "done", res.detector_error ? "Error" : "Done");
+    setStepState(2, res.detector_error ? "warn" : "done", res.saved_result ? "Saved result" : (res.detector_error ? "Error" : "Done"));
 
-    await sleep(300);
+    await sleep(res.saved_result ? 0 : 300);
     document.getElementById("s3-desc").textContent = res.zone_note || "Checked full frame as a no-parking zone.";
     setStepState(
       3,
       res.vehicle_in_zone ? "done" : "warn",
-      res.vehicle_in_zone ? `${res.offender_dwell_sec}s in frame` : "Check frame"
+      res.saved_result ? "Saved result" : (res.vehicle_in_zone ? `${res.offender_dwell_sec}s in frame` : "Check frame")
     );
 
-    await sleep(300);
+    await sleep(res.saved_result ? 0 : 300);
     document.getElementById("s4-interactive").style.display = "block";
     const cropWrap = document.getElementById("s4-crop-wrap");
     cropWrap.innerHTML = res.plate_crop_url
       ? `<img src="${PP.escapeHtml(res.plate_crop_url)}" alt="Cropped plate" class="plate-crop-img" />`
-      : `<div class="plate-crop-empty">No plate crop</div>`;
+      : `<div class="plate-crop-empty">${res.saved_result ? "Saved result<br/>(no live crop)" : "No plate crop"}</div>`;
 
     currentPlateMeta = {
       raw_ocr_text: res.raw_ocr_text || res.ocr_raw_text || "",
@@ -378,7 +392,50 @@ async function runPipeline(lockOpts = null) {
     });
 
     renderParkingOptions(res.parking_options || [], false);
-    PP.toast("Scan complete. Check the plate in Step 4.");
+
+    if (res.saved_result) {
+      if (res.owner) {
+        document.getElementById("s5-body").innerHTML = `
+          <div class="owner-mini-card">
+            <div>
+              <strong>${PP.escapeHtml(res.owner.full_name)}</strong>
+              <span class="plate-chip">${PP.escapeHtml(res.owner.plate)}</span>
+              ${res.owner.plate_ne ? `<span class="plate-chip ne">${PP.escapeHtml(res.owner.plate_ne)}</span>` : ""}
+              <span class="badge badge-info" style="margin-left:6px;">${PP.escapeHtml(savedLabel)}</span>
+            </div>
+            <div style="font-size:0.84rem; color:var(--ink-soft); margin-top:6px;">
+              Phone: <strong>${PP.escapeHtml(res.owner.phone)}</strong> ·
+              Vehicle: <strong>${PP.escapeHtml(res.owner.vehicle_type)}</strong> ·
+              Prior approved: <strong>${res.repeat_count || 0}</strong>
+            </div>
+          </div>
+        `;
+        setStepState(5, "done", "Saved result");
+      }
+      if (res.warning_preview) {
+        document.getElementById("s6-body").innerHTML = `
+          <div class="sms-card">
+            <div class="sms-card-head">
+              <strong>SMS Preview</strong>
+              <span class="badge badge-info">${PP.escapeHtml(savedLabel)}</span>
+            </div>
+            <div class="sms-lang-block">
+              <small>नेपाली सन्देश</small>
+              <p>${PP.escapeHtml(res.warning_preview.ne)}</p>
+            </div>
+            <div class="sms-lang-block">
+              <small>English message</small>
+              <p>${PP.escapeHtml(res.warning_preview.en)}</p>
+            </div>
+          </div>
+        `;
+        setStepState(6, "done", "Preview");
+      }
+      setStepState(7, "done", "Saved result");
+      PP.toast(savedLabel);
+    } else {
+      PP.toast("Scan complete. Check the plate in Step 4.");
+    }
   } catch (err) {
     setStepState(2, "warn", "Error");
     const msg =

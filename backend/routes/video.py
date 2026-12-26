@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import shutil
 import threading
 import uuid
 
 import cv2
+from dotenv import load_dotenv
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
@@ -33,7 +35,9 @@ VIDEOS_DIR = PROJECT_ROOT / "data" / "videos"
 UPLOADS_DIR = PROJECT_ROOT / "uploads"
 TEMP_VIDEO_DIR = UPLOADS_DIR / "videos"
 SAVED_ZONES_PATH = PROJECT_ROOT / "data" / "saved_zones.json"
+SAVED_RESULTS_PATH = PROJECT_ROOT / "data" / "saved_results.json"
 ALLOWED_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
+_JOB_FILENAMES: dict[str, str] = {}
 
 
 def _default_polygon(zone_type: str = "no_parking") -> list[list[float]]:
@@ -84,10 +88,177 @@ def _write_saved_zone_presets(data: dict) -> None:
 
 
 def _find_job_video(job_id: str) -> Path:
-    matches = list(TEMP_VIDEO_DIR.glob(f"{job_id}.*"))
+    matches = [p for p in TEMP_VIDEO_DIR.glob(f"{job_id}.*") if p.suffix.lower() in ALLOWED_EXTS]
     if not matches:
         raise HTTPException(status_code=404, detail="Uploaded video job not found. Please upload again.")
     return matches[0]
+
+
+def _save_job_filename(job_id: str, filename: str) -> None:
+    clean_name = Path(filename).name
+    _JOB_FILENAMES[job_id] = clean_name
+    try:
+        meta_path = UPLOADS_DIR / f"{job_id}_meta.json"
+        meta_path.write_text(json.dumps({"filename": clean_name}, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _get_job_filename(job_id: str) -> str:
+    if job_id in _JOB_FILENAMES:
+        return _JOB_FILENAMES[job_id]
+    meta_path = UPLOADS_DIR / f"{job_id}_meta.json"
+    if meta_path.exists():
+        try:
+            data = json.loads(meta_path.read_text(encoding="utf-8"))
+            name = str(data.get("filename") or "")
+            if name:
+                _JOB_FILENAMES[job_id] = name
+                return name
+        except Exception:
+            pass
+    return ""
+
+
+def _saved_results_enabled() -> bool:
+    load_dotenv(PROJECT_ROOT / ".env", override=True)
+    return os.getenv("SAVED_RESULTS", "0").strip() == "1"
+
+
+def _lookup_saved_result(filename: str) -> dict | None:
+    if not filename or not SAVED_RESULTS_PATH.exists():
+        return None
+    try:
+        data = json.loads(SAVED_RESULTS_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    base = Path(filename).name.lower()
+    for key, val in data.items():
+        if Path(str(key)).name.lower() == base and isinstance(val, dict):
+            return val
+    return None
+
+
+def _build_saved_analysis_result(job_id: str, filename: str, entry: dict, conn, zrow) -> dict:
+    plate = str(entry.get("plate") or "").strip()
+    plate_ne = str(entry.get("plate_ne") or "").strip()
+    vehicle_type = str(entry.get("vehicle_type") or "vehicle").strip()
+    plate_key = normalize_plate(plate)
+
+    owner_row = conn.execute("SELECT * FROM owners WHERE plate_key = ?", (plate_key,)).fetchone()
+    owner_dict = dict(owner_row) if owner_row else None
+    display_plate = owner_dict["plate"] if owner_dict else plate
+    raw_text = plate_ne or display_plate
+    repeat_count = get_repeat_offender_count(conn, plate_key)
+
+    fuzzy_match = {
+        "status": "auto_match" if owner_dict else "not_found",
+        "score": 100.0 if owner_dict else 0.0,
+        "engine": "saved",
+        "normalized_plate": plate_key,
+        "suggested_plate": display_plate if owner_dict else None,
+        "suggested_plate_key": plate_key if owner_dict else None,
+        "matched_owner": owner_dict,
+        "repeat_count": repeat_count,
+    }
+
+    nearest_free_5 = find_nearest_free_spots(conn, zrow["lat"], zrow["lng"], limit=5)
+    nearest_free = nearest_free_5[0] if nearest_free_5 else None
+    fine_npr = get_default_fine_npr()
+    warn_parts = build_warning_parts(
+        plate=display_plate,
+        zone_name=zrow["name"],
+        zone_type="no_parking",
+        warn_seconds=int(zrow["warn_seconds"]),
+        nearest_spot=nearest_free,
+        nearest_spots=nearest_free_5,
+        repeat_count=repeat_count,
+        fine_npr=fine_npr,
+    )
+
+    frame0 = f"{job_id}_frame0.jpg"
+    preview_url = f"/uploads/{frame0}" if (UPLOADS_DIR / frame0).exists() else None
+    zone_dict = dict(zrow)
+    zone_dict["zone_type"] = "no_parking"
+
+    return {
+        "job_id": job_id,
+        "filename": filename,
+        "saved_result": True,
+        "saved_result_label": "Saved result (not a live scan)",
+        "cancelled": False,
+        "full_video": False,
+        "sampled_frames": 0,
+        "sample_fps": 0,
+        "detector_error": None,
+        "ocr_available": True,
+        "ocr_status_reason": "",
+        "vehicle_count_in_key_frame": 1,
+        "total_vehicle_hits": 1,
+        "vehicle_type_counts": {vehicle_type: 1},
+        "zone_hit_counts": {"FULL": 1},
+        "matched_zone_code": zrow["code"],
+        "matched_zone_name": "No-Parking Zone",
+        "matched_zone_type": "no_parking",
+        "detection_frame_file": frame0 if preview_url else "",
+        "detection_frame_url": preview_url,
+        "detection_frame_time": 0.0,
+        "offender_raw_frame_file": frame0 if preview_url else "",
+        "offender_raw_frame_url": preview_url,
+        "vehicle_in_zone": True,
+        "offender_found": True,
+        "offender_track_id": "saved",
+        "offender_vehicle_type": vehicle_type,
+        "offender_vehicle_bbox": None,
+        "offender_frame_width": 0,
+        "offender_frame_height": 0,
+        "locked_plate_used": False,
+        "offender_dwell_sec": 0.0,
+        "offender_time_sec": 0.0,
+        "vehicles": [
+            {
+                "track_id": "saved",
+                "vehicle_type": vehicle_type,
+                "bbox": [],
+                "ocr_plate": display_plate,
+                "raw_ocr_text": raw_text,
+                "confidence": 1.0,
+                "script": "ne" if plate_ne else "en",
+                "ocr_method": "saved",
+                "plate_crop_file": "",
+            }
+        ],
+        "zone_note": f"Saved result (not a live scan) for {filename}",
+        "plate_crop_file": "",
+        "plate_crop_url": None,
+        "evidence_file": frame0 if preview_url else "",
+        "evidence_photo_url": preview_url,
+        "ocr_plate": display_plate,
+        "raw_ocr_text": raw_text,
+        "ocr_raw_text": raw_text,
+        "ocr_script": "ne" if plate_ne else "en",
+        "ocr_confidence": 1.0,
+        "plate_confidence": 1.0,
+        "ocr_candidates": [],
+        "locator_method": "saved",
+        "ocr_method": "saved",
+        "ocr_confident": True,
+        "plate_details": {},
+        "vote_info": None,
+        "debug_dir": None,
+        "zone": zone_dict,
+        "fuzzy_match": fuzzy_match,
+        "owner": owner_dict,
+        "owner_found": owner_dict is not None,
+        "repeat_count": repeat_count,
+        "nearest_free": nearest_free,
+        "parking_options": nearest_free_5,
+        "warning_preview": warn_parts,
+        "fine_npr": fine_npr,
+        "fine_is_placeholder": True,
+    }
 
 
 @router.get("/models-status")
@@ -138,6 +309,8 @@ class SaveZonePresetRequest(BaseModel):
 
 @router.get("/zone-presets")
 def list_zone_presets(source_key: str | None = None):
+    _save_job_filename(job_id, display_name)
+
     presets = _read_saved_zone_presets().get("presets", [])
     if source_key:
         low = source_key.strip().lower()
@@ -256,6 +429,8 @@ async def upload_or_select_video(
         dest.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=str(exc))
 
+    _save_job_filename(job_id, display_name)
+
     presets = _read_saved_zone_presets().get("presets", [])
     matching_preset = next(
         (p for p in presets if str(p.get("source_key", "")).lower() == display_name.lower()),
@@ -346,6 +521,12 @@ def _run_analysis_enriched(
         ).fetchone()
         if not zrow:
             raise HTTPException(status_code=404, detail="Zone not found")
+
+        if _saved_results_enabled():
+            orig_name = _get_job_filename(body.job_id)
+            saved_entry = _lookup_saved_result(orig_name)
+            if saved_entry is not None:
+                return _build_saved_analysis_result(body.job_id, orig_name, saved_entry, conn, zrow)
 
         active_zones = _resolve_active_zones(body, zrow)
         lock_tuple = (
